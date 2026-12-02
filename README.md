@@ -76,7 +76,7 @@ Run `bin/torus help` for all commands. Inside Claude Code, the plugin's `bin/` i
 | `simple-readable` (simplicity and readability first) | 15 | 67 | 0 |
 | `maintainable` (maintainability and long-term operation first) | 15 | 74 | 0 |
 
-- Mandatory principles cannot be turned off, whichever style you choose. They also apply when another pack is primary and `security-resilience` is a secondary style.
+- Mandatory principles cannot be turned off, whichever style you choose: neither with `overrides.disable` nor for some paths with `overrides.paths` (both only produce a warning in `torus status` and at session start). They also apply when another pack is primary and `security-resilience` is a secondary style.
 - Every rule has tests with examples that must and must not be detected (`npm run test:rules`).
 
 ### Supported languages

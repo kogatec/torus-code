@@ -7,7 +7,7 @@ import { readProfile, type Profile } from "./profile.ts";
 import { writeFileAtomic, type Language, type ProjectPaths } from "./paths.ts";
 
 /** コンパイル結果の形やルールの書き出し方を変えたら上げる（古いキャッシュを捨てるため） */
-const COMPILER_VERSION = "3";
+const COMPILER_VERSION = "4";
 
 /** ファイルの言語ごとに当てるルールの言語（TypeScript のルールは Tsx 用にも複製し、.tsx と JavaScript が使う） */
 const RULE_LANGUAGES: Record<Language, string[]> = {
@@ -190,6 +190,25 @@ function writeAstGrepConfig(paths: ProjectPaths, hash: string, packs: Pack[], ru
   return result;
 }
 
+/**
+ * overrides.paths から必須の原則を除く。必須は overrides.disable と同じく、パスごとにも無効にできない
+ * （書かれていたものは warnings で知らせる）
+ */
+function pathOverridesWithoutMandatory(
+  overrides: Profile["overrides"]["paths"],
+  mandatory: ReadonlySet<string>,
+  warnings: string[],
+): Profile["overrides"]["paths"] {
+  const kept: Profile["overrides"]["paths"] = {};
+  for (const [glob, { disable }] of Object.entries(overrides)) {
+    for (const id of disable.filter((d) => mandatory.has(d))) {
+      warnings.push(`overrides.paths の ${glob} にある ${id} は必須（mandatory）のため無効にできません。overrides.paths から外してください`);
+    }
+    kept[glob] = { disable: disable.filter((d) => !mandatory.has(d)) };
+  }
+  return kept;
+}
+
 /** 設定と複製したパックから、有効な原則・ルール・ast-grep の設定をまとめ、キャッシュに書く */
 export function compile(paths: ProjectPaths): Compiled {
   const profile = readProfile(paths.profile);
@@ -222,6 +241,11 @@ export function compile(paths: ProjectPaths): Compiled {
   for (const id of disabled) {
     if (!seen.has(id)) warnings.push(`overrides.disable の ${id} は、選んだパックにありません`);
   }
+  const mandatory = new Set(candidates.filter((c) => c.p.level === "mandatory").map((c) => c.p.id));
+  const effective: Profile = {
+    ...profile,
+    overrides: { ...profile.overrides, paths: pathOverridesWithoutMandatory(profile.overrides.paths, mandatory, warnings) },
+  };
 
   candidates.sort(
     (a, b) =>
@@ -261,7 +285,8 @@ export function compile(paths: ProjectPaths): Compiled {
   const compiled: Compiled = {
     compilerVersion: COMPILER_VERSION,
     inputsHash: hash,
-    profile,
+    // 検査（checker.ts）は、必須を除いたこちらの overrides.paths を使う
+    profile: effective,
     packs: selected.map(({ pack, weight }, i) => ({
       id: pack.id,
       name: pack.name,

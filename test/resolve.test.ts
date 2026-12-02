@@ -62,6 +62,19 @@ test("必須の原則を disable しても外れず、warning が出る", () => 
   assert.ok(compiled.skipped.some((s) => s.id === "MNT-TYPE-006"));
 });
 
+test("overrides.paths に必須の原則を書いても外れず、warning が出る。必須でない原則は残す", () => {
+  const { paths } = setupProject();
+  const profile = readProfile(paths.profile);
+  profile.overrides.paths = { "scripts/**": { disable: ["SEC-INJ-002", "MNT-TYPE-006"] } };
+  writeProfile(paths.profile, profile);
+  const compiled = compile(paths);
+  assert.deepEqual(compiled.profile.overrides.paths, { "scripts/**": { disable: ["MNT-TYPE-006"] } });
+  assert.ok(
+    compiled.warnings.some((w) => w.includes("overrides.paths") && w.includes("scripts/**") && w.includes("SEC-INJ-002")),
+    compiled.warnings.join("\n"),
+  );
+});
+
 test("prototype では advisory の原則と info のルールが外れる", () => {
   const production = setupProject({ primary: "simple-readable", secondary: [{ pack: "maintainable", weight: 0.5 }] });
   assert.ok(production.compiled.principles.some((p) => p.level === "advisory"));

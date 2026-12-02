@@ -203,16 +203,19 @@ test("パックの exclude_paths（テストのパス）に一致するパスは
   assert.deepEqual(files, ["src/a.ts"]);
 });
 
-test("overrides.paths で原則を無効にしたパスは、その原則だけ検査しない", () => {
+test("overrides.paths で原則を無効にしたパスは、その原則だけ検査しない。必須の原則はパスごとにも外れない", () => {
   const { root, paths } = setupProject();
   const profile = readProfile(paths.profile);
-  profile.overrides.paths = { "scripts/**": { disable: ["SEC-INJ-002"] } };
+  profile.overrides.paths = { "scripts/**": { disable: ["MNT-TYPE-006", "SEC-INJ-002"] } };
   writeProfile(paths.profile, profile);
-  write(root, "scripts/run.ts", SQL_VIOLATION + "export const x: any = 1;\n");
-  write(root, "src/run.ts", SQL_VIOLATION);
+  const code = SQL_VIOLATION + "export const x: any = 1;\n";
+  write(root, "scripts/run.ts", code);
+  write(root, "src/run.ts", code);
   const result = check(paths, loadCompiled(paths));
-  assert.deepEqual(inj(result).map((f) => f.file), ["src/run.ts"]);
-  assert.ok(result.findings.some((f) => f.file === "scripts/run.ts" && f.principle === "MNT-TYPE-006"));
+  const filesOf = (principle: string) =>
+    [...new Set(result.findings.filter((f) => f.principle === principle).map((f) => f.file))].sort();
+  assert.deepEqual(filesOf("MNT-TYPE-006"), ["src/run.ts"]);
+  assert.deepEqual(filesOf("SEC-INJ-002"), ["scripts/run.ts", "src/run.ts"], "必須は外れない");
 });
 
 test("paths を指定すると、そのファイルだけを検査する（存在しないものや対応外の拡張子は除く）", () => {
