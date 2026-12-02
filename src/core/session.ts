@@ -16,11 +16,18 @@ export interface FileState {
 }
 export interface SessionMeta {
   reviewRequested: boolean;
+  /** このセッションで、このプロジェクトの方針（L0）か、設定を読めないことの知らせを渡したか */
+  policyShown: boolean;
   createdAt: string;
 }
 
+/** セッション ID をファイル名に使える形にする（記号は _ に置き換え、パスをたどれないようにする） */
+export function safeSessionId(sessionId: string): string {
+  return sessionId.replace(/[^A-Za-z0-9_-]/g, "_");
+}
+
 function sessionDir(paths: ProjectPaths, sessionId: string): string {
-  return path.join(paths.sessionsDir, sessionId.replace(/[^A-Za-z0-9_-]/g, "_"));
+  return path.join(paths.sessionsDir, safeSessionId(sessionId));
 }
 
 function stateFile(paths: ProjectPaths, sessionId: string, relFile: string): string {
@@ -55,9 +62,11 @@ export function listFileStates(paths: ProjectPaths, sessionId: string): FileStat
   return states;
 }
 
+/** セッションの記録（レビューを頼んだか、方針を渡したか）。なければ既定値 */
 export function readMeta(paths: ProjectPaths, sessionId: string): SessionMeta {
-  const meta = readJson<SessionMeta>(path.join(sessionDir(paths, sessionId), "meta.json"));
-  return meta ?? { reviewRequested: false, createdAt: new Date().toISOString() };
+  const stored = readJson<Partial<SessionMeta>>(path.join(sessionDir(paths, sessionId), "meta.json"));
+  // 古い版が書いた meta には policyShown がないので、既定値の上に重ねる
+  return { reviewRequested: false, policyShown: false, createdAt: new Date().toISOString(), ...(stored ?? {}) };
 }
 
 export function writeMeta(paths: ProjectPaths, sessionId: string, meta: SessionMeta): void {

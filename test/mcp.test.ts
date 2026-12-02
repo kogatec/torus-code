@@ -172,7 +172,11 @@ test("torus_styles：同梱パックの一覧（未設定のプロジェクト�
   );
   assert.ok(styles.result.content[0].text.includes("### 保守性・長期運用重視型（maintainable）"));
   assert.ok(explain.result.content[0].text.includes("## [SEC-IV-001]"));
-  assert.equal(principles.result.content[0].text, "このプロジェクトは未設定です。/torus-code:init で設計スタイルを選べます");
+  // 探した場所と、別のフォルダで作業しているときの渡し方（project_dir）を示す
+  const notConfigured: string = principles.result.content[0].text;
+  assert.ok(notConfigured.includes("には Torus Code の設定がありません"), notConfigured);
+  assert.ok(notConfigured.includes("project_dir") && notConfigured.includes("/torus-code:init"), notConfigured);
+  assert.equal(principles.result.isError, undefined);
   assert.equal(unknown.result.isError, true);
 });
 

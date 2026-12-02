@@ -27,6 +27,8 @@ claude --plugin-dir /path/to/torus-code
 
 The first time you send a message in a code folder that is not configured yet (a git repository, or a project in one of the [supported languages](#supported-languages)), Claude asks you once, before working on your request, which design style to use (primary, secondary, and phase). If you choose "not now", you will not be asked again in that project. The fact that you were asked is recorded in `~/.torus-code/first-run.json`, not in your repository. You are never asked in your home directory itself or in folders without code.
 
+The checks follow a session that moves to another folder (for example when the Claude app switches the session's folder): each edit is checked with the settings of the project that contains the file, the project's principles are provided at the first request or edit there, and the end-of-work check covers every project the session worked in. The projects a session worked in are recorded in `~/.torus-code/sessions/` (deleted after 7 days). The MCP tools look in the folder where the session started, so pass `project_dir` after moving.
+
 To set up or change the configuration later, use these commands:
 
 | Command | What it does |
@@ -41,7 +43,7 @@ Once configured, the following happens automatically:
 
 | Layer | When | What |
 |---|---|---|
-| L0 | At session start (and after context compaction) | Provides the mandatory principles, the prioritized principles, how conflicts are resolved, and the workflow |
+| L0 | At session start (and after context compaction), and the first time a session works in the project after moving there from another folder | Provides the mandatory principles, the prioritized principles, how conflicts are resolved, and the workflow |
 | L1 | When you send a request / when a file is first written | Provides steps for the kind of request (bug fix, refactor, new project, feature, tests) and the review points that cannot be checked mechanically for that file. Warns about requests that would likely violate a mandatory principle |
 | L2 | Right after a file is written | Static checks. Reports only the violations **introduced by that edit**. Mandatory violations block progress until fixed (up to 3 times for the same violation) |
 | L3 | When the work ends | Blocks if mandatory violations introduced in this work remain. If 120 or more lines changed, asks the reviewer agent (`torus-reviewer`) for one review |

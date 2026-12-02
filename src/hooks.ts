@@ -5,7 +5,8 @@ import { check, diffFingerprints, type CheckResult, type Finding } from "./core/
 import { takeFirstRunOffer } from "./core/firstrun.ts";
 import { matchesAny } from "./core/glob.ts";
 import { appendLedger } from "./core/ledger.ts";
-import { findProjectRoot, languageOf, projectPaths, relativeToRoot, type ProjectPaths } from "./core/paths.ts";
+import { EDIT_TOOLS, firstProjectRoot, projectOfEdit, startDirs } from "./core/locate.ts";
+import { languageOf, projectPaths, relativeToRoot, type ProjectPaths } from "./core/paths.ts";
 import { checkLock } from "./core/project.ts";
 import { renderFileContext, renderFindingsFeedback, renderSessionContext } from "./core/render.ts";
 import { loadCompiled, type Compiled } from "./core/resolve.ts";
@@ -19,19 +20,25 @@ import {
   type FileState,
 } from "./core/session.ts";
 import { classifyPrompt, renderTaskContext, riskyPrinciples } from "./core/tasks.ts";
+import { cleanupVisited, rememberProject, visitedProjects } from "./core/visited.ts";
 
 export interface HookResult {
   stdout?: string;
   exitCode: number;
 }
 
-const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit"]);
 /** 同じ違反でこの回数を超えて止めたら、以後は止めない */
 const MAX_BLOCKS = 3;
 const REVIEW_LINE_THRESHOLD = 120;
 
 function additionalContext(hookEventName: string, text: string): string {
   return JSON.stringify({ hookSpecificOutput: { hookEventName, additionalContext: text } });
+}
+
+/** 渡す文章があれば1つの additionalContext にまとめ、なければ何も出さない */
+function withContext(hookEventName: string, parts: (string | null)[]): HookResult {
+  const texts = parts.filter((p): p is string => !!p);
+  return texts.length ? { stdout: additionalContext(hookEventName, texts.join("\n\n")), exitCode: 0 } : { exitCode: 0 };
 }
 
 interface Target {
@@ -84,30 +91,31 @@ function newState(rel: string, existedAtStart: boolean, baseline: string[]): Fil
   };
 }
 
-function preToolUse(input: any, paths: ProjectPaths, compiled: Compiled): HookResult {
+function preToolUse(input: any, paths: ProjectPaths, compiled: Compiled, session: string): HookResult {
   const target = editTarget(input, paths, compiled);
   if (!target) return { exitCode: 0 };
-  const session = input.session_id ?? "unknown";
+  // このプロジェクトで最初の編集なら、方針（L0）も添える（依頼より先に編集した、途中でフォルダを移った、など）
+  const policy = claimPolicy(paths, session, false) ? policyText(paths, compiled) : null;
   const exists = fs.existsSync(target.abs);
   const before = exists ? checkFile(paths, compiled, target.rel) : null;
   // 検査そのものが失敗したときは基準を作らない（後で既存の違反を新しいものと取り違えるため）
-  if (before && before.errors.length > 0) return { exitCode: 0 };
+  if (before && before.errors.length > 0) return withContext("PreToolUse", [policy]);
   const fingerprints = before ? before.findings.map((f) => f.fingerprint) : [];
   const state = readFileState(paths, session, target.rel) ?? newState(target.rel, exists, fingerprints);
   state.lastBaseline = fingerprints;
-  let context: string | null = null;
+  let fileContext: string | null = null;
   if (!state.contextShown) {
-    context = renderFileContext(compiled, target.rel);
+    fileContext = renderFileContext(compiled, target.rel);
     state.contextShown = true;
   }
   writeFileState(paths, session, state);
-  return context ? { stdout: additionalContext("PreToolUse", context), exitCode: 0 } : { exitCode: 0 };
+  rememberProject(os.homedir(), session, paths.root);
+  return withContext("PreToolUse", [policy, fileContext]);
 }
 
-function postToolUse(input: any, paths: ProjectPaths, compiled: Compiled): HookResult {
+function postToolUse(input: any, paths: ProjectPaths, compiled: Compiled, session: string): HookResult {
   const target = editTarget(input, paths, compiled);
   if (!target) return { exitCode: 0 };
-  const session = input.session_id ?? "unknown";
   const written = writtenStrings(input);
   const checked = fs.existsSync(target.abs) ? checkFile(paths, compiled, target.rel) : null;
   if (checked && checked.errors.length > 0) return { exitCode: 0 };
@@ -150,6 +158,8 @@ function postToolUse(input: any, paths: ProjectPaths, compiled: Compiled): HookR
   }
   state.lastBaseline = after.map((f) => f.fingerprint);
   writeFileState(paths, session, state);
+  // 終了時の検査が、始めた場所と違うプロジェクトでも見つけられるように記録する
+  rememberProject(os.homedir(), session, paths.root);
   appendLedger(paths, {
     event: "edit",
     session,
@@ -175,12 +185,34 @@ function postToolUse(input: any, paths: ProjectPaths, compiled: Compiled): HookR
   return { exitCode: 0 };
 }
 
-function stop(input: any, paths: ProjectPaths, compiled: Compiled): HookResult {
-  if (input.stop_hook_active === true) return { exitCode: 0 };
-  const session = input.session_id ?? "unknown";
-  const states = listFileStates(paths, session).filter((s) => fs.existsSync(path.join(paths.root, s.file)));
-  if (states.length === 0) return { exitCode: 0 };
+/** 終了時に見るプロジェクト1つ分：このセッションで触った（今もある）ファイルの状態 */
+interface StopTarget {
+  paths: ProjectPaths;
+  compiled: Compiled;
+  states: FileState[];
+}
 
+/** 終了時に見るプロジェクト：このセッションが作業したもの（記録）と、今いる場所・始めた場所のもの */
+function stopTargets(dirs: string[], session: string): StopTarget[] {
+  const roots = new Set([...visitedProjects(os.homedir(), session), firstProjectRoot(dirs)]);
+  const targets: StopTarget[] = [];
+  for (const root of roots) {
+    if (root === null) continue;
+    const paths = projectPaths(root);
+    const states = listFileStates(paths, session).filter((s) => fs.existsSync(path.join(paths.root, s.file)));
+    if (states.length === 0) continue;
+    try {
+      targets.push({ paths, compiled: loadCompiled(paths), states });
+    } catch (err) {
+      logHookError(root, "stop", err);
+    }
+  }
+  return targets;
+}
+
+/** この作業で入り、まだ直っていない必須の違反（3回を超えて止めたものは除く） */
+function remainingViolations(target: StopTarget): Finding[] {
+  const { paths, compiled, states } = target;
   const result = check(paths, compiled, { paths: states.map((s) => s.file) });
   const remaining: Finding[] = [];
   for (const s of states) {
@@ -189,37 +221,94 @@ function stop(input: any, paths: ProjectPaths, compiled: Compiled): HookResult {
       if (f.blocking && (s.blockedCounts[f.fingerprint] ?? 0) <= MAX_BLOCKS) remaining.push(f);
     }
   }
-  if (remaining.length > 0) {
-    const lines = remaining.map((f) => `- ${f.file}:L${f.line} [${f.principle}] ${f.message}`);
+  return remaining;
+}
+
+function changedLinesOf(target: StopTarget): number {
+  return target.states.reduce((sum, s) => sum + s.changedLines, 0);
+}
+
+/** レビューを頼むべきプロジェクトがあれば、頼んだと記録して、依頼の文を返す */
+function reviewRequest(targets: StopTarget[], session: string): string | null {
+  const due = targets.filter((t) => {
+    const mode = t.compiled.profile.review;
+    const big = mode === "always" || (mode === "auto" && changedLinesOf(t) >= REVIEW_LINE_THRESHOLD);
+    return big && !readMeta(t.paths, session).reviewRequested;
+  });
+  if (due.length === 0) return null;
+  for (const t of due) writeMeta(t.paths, session, { ...readMeta(t.paths, session), reviewRequested: true });
+  const changedLines = due.reduce((sum, t) => sum + changedLinesOf(t), 0);
+  const reason = `[Torus Code] この作業では ${changedLines} 行を変更しました。終了する前に Agent ツールで subagent_type "torus-code:torus-reviewer" を呼んでレビューを受け、必要な修正をしてから、最後に「適用した原則／検査の結果／未解決」を報告してください。`;
+  return targets.length > 1 ? `${reason}\n対象のプロジェクト：${due.map((t) => t.paths.root).join("、")}` : reason;
+}
+
+/** stopHookActive：Stop フックで止めたあとの続き（もう一度は止めない） */
+function stop(stopHookActive: boolean, dirs: string[], session: string): HookResult {
+  if (stopHookActive) return { exitCode: 0 };
+  const targets = stopTargets(dirs, session);
+  if (targets.length === 0) return { exitCode: 0 };
+
+  // 複数のプロジェクトで作業したときは、どのプロジェクトのファイルか分かるように絶対パスで示す
+  const shown = (t: StopTarget, file: string) => (targets.length > 1 ? path.join(t.paths.root, file) : file);
+  const lines = targets.flatMap((t) =>
+    remainingViolations(t).map((f) => `- ${shown(t, f.file)}:L${f.line} [${f.principle}] ${f.message}`),
+  );
+  if (lines.length > 0) {
     const reason = `[Torus Code] 終了する前に、この作業で入った必須原則の違反を直してください：\n${lines.join("\n")}`;
     return { stdout: JSON.stringify({ decision: "block", reason }), exitCode: 0 };
   }
 
-  const changedLines = states.reduce((sum, s) => sum + s.changedLines, 0);
-  const meta = readMeta(paths, session);
-  const mode = compiled.profile.review;
-  if ((mode === "always" || (mode === "auto" && changedLines >= REVIEW_LINE_THRESHOLD)) && !meta.reviewRequested) {
-    meta.reviewRequested = true;
-    writeMeta(paths, session, meta);
-    const reason = `[Torus Code] この作業では ${changedLines} 行を変更しました。終了する前に Agent ツールで subagent_type "torus-code:torus-reviewer" を呼んでレビューを受け、必要な修正をしてから、最後に「適用した原則／検査の結果／未解決」を報告してください。`;
-    return { stdout: JSON.stringify({ decision: "block", reason }), exitCode: 0 };
+  const review = reviewRequest(targets, session);
+  if (review) return { stdout: JSON.stringify({ decision: "block", reason: review }), exitCode: 0 };
+  for (const t of targets) {
+    appendLedger(t.paths, { event: "stop", session, files: t.states.map((s) => s.file), changedLines: changedLinesOf(t) });
   }
-  appendLedger(paths, { event: "stop", session, files: states.map((s) => s.file), changedLines });
   return { exitCode: 0 };
 }
 
-function sessionStart(paths: ProjectPaths, compiled: Compiled): HookResult {
-  cleanupOldSessions(paths);
+/** 方針（L0）に、設定の注意と lock.json の問題を添えた文章 */
+function policyText(paths: ProjectPaths, compiled: Compiled): string {
   let text = renderSessionContext(compiled);
   const notes = [...compiled.warnings, ...checkLock(paths).problems];
   if (notes.length) text += "\n\n" + notes.map((n) => `注意：${n}`).join("\n");
-  return { stdout: additionalContext("SessionStart", text), exitCode: 0 };
+  return text;
 }
 
-function userPromptSubmit(input: any, compiled: Compiled): HookResult {
-  if (typeof input.prompt !== "string" || !input.prompt) return { exitCode: 0 };
-  const text = renderTaskContext(classifyPrompt(input.prompt), riskyPrinciples(input.prompt), compiled);
-  return text ? { stdout: additionalContext("UserPromptSubmit", text), exitCode: 0 } : { exitCode: 0 };
+/**
+ * このセッションで、このプロジェクトの方針（または設定を読めないことの知らせ）を今渡すなら true を返し、渡したと記録する。
+ * セッションの開始時（force）は必ず渡す。それ以外はまだ渡していないときだけ（途中でフォルダを移ってきたときなど）
+ */
+function claimPolicy(paths: ProjectPaths, session: string, force: boolean): boolean {
+  const meta = readMeta(paths, session);
+  if (meta.policyShown && !force) return false;
+  writeMeta(paths, session, { ...meta, policyShown: true });
+  rememberProject(os.homedir(), session, paths.root);
+  return true;
+}
+
+/** セッションの開始・再開・圧縮のあとは文脈が入れ替わるので、作業したどのプロジェクトにも方針を渡し直す */
+function forgetPolicies(session: string): void {
+  const home = os.homedir();
+  cleanupVisited(home);
+  for (const root of visitedProjects(home, session)) {
+    const paths = projectPaths(root);
+    const meta = readMeta(paths, session);
+    if (meta.policyShown) writeMeta(paths, session, { ...meta, policyShown: false });
+  }
+}
+
+function sessionStart(paths: ProjectPaths, compiled: Compiled, session: string): HookResult {
+  cleanupOldSessions(paths);
+  claimPolicy(paths, session, true);
+  return { stdout: additionalContext("SessionStart", policyText(paths, compiled)), exitCode: 0 };
+}
+
+function userPromptSubmit(prompt: unknown, paths: ProjectPaths, compiled: Compiled, session: string): HookResult {
+  // セッションの途中でこのプロジェクトに来た（フォルダを移った）なら、方針（L0）をここで渡す
+  const policy = claimPolicy(paths, session, false) ? policyText(paths, compiled) : null;
+  const text = typeof prompt === "string" ? prompt : "";
+  const task = text ? renderTaskContext(classifyPrompt(text), riskyPrinciples(text), compiled) : null;
+  return withContext("UserPromptSubmit", [policy, task]);
 }
 
 /** 未設定のプロジェクトでは、最初の依頼でだけ初回設定を案内する（以後は /torus-code:style などで変える） */
@@ -228,15 +317,27 @@ function firstRunOffer(dir: string): HookResult {
   return text ? { stdout: additionalContext("UserPromptSubmit", text), exitCode: 0 } : { exitCode: 0 };
 }
 
-/** 設定を読めないと検査が黙って止まるので、セッションの開始時にだけ理由を知らせる（依頼や編集のたびには繰り返さない） */
-function configErrorNotice(err: unknown): HookResult {
+/** 文脈を渡せるフック（それ以外のフックでは、設定を読めなくても何も出さない） */
+const CONTEXT_EVENT_NAMES: Record<string, string> = {
+  "session-start": "SessionStart",
+  "user-prompt-submit": "UserPromptSubmit",
+  "pre-tool-use": "PreToolUse",
+};
+
+/**
+ * 設定を読めないと検査が黙って止まるので、理由を知らせる。セッションの開始時と、セッションの途中で
+ * そのプロジェクトに初めて触れたとき（依頼・編集）に1回だけ（依頼や編集のたびには繰り返さない）
+ */
+function configErrorNotice(event: string, paths: ProjectPaths, session: string, err: unknown): HookResult {
+  const hookEventName = CONTEXT_EVENT_NAMES[event];
+  if (!hookEventName || !claimPolicy(paths, session, event === "session-start")) return { exitCode: 0 };
   const reason = err instanceof Error ? err.message : String(err);
   const text = [
     "[Torus Code] 設定を読めないため、このセッションでは自動検査が止まっています。",
     `理由：${reason}`,
     "`torus status` で確認し、.torus/profile.yaml などを直してください。直すまで、ファイルを書いても検査されません。",
   ].join("\n");
-  return { stdout: additionalContext("SessionStart", text), exitCode: 0 };
+  return { stdout: additionalContext(hookEventName, text), exitCode: 0 };
 }
 
 function logHookError(root: string | null, event: string, err: unknown): void {
@@ -256,28 +357,31 @@ export function runHook(event: string, input: any, env: NodeJS.ProcessEnv): Hook
   let root: string | null = null;
   try {
     input = input ?? {};
-    const start = env.CLAUDE_PROJECT_DIR ?? input.cwd ?? process.cwd();
-    root = findProjectRoot(start);
-    if (!root) return event === "user-prompt-submit" ? firstRunOffer(start) : { exitCode: 0 };
+    const session = typeof input.session_id === "string" && input.session_id ? input.session_id : "unknown";
+    const dirs = startDirs(input, env);
+    if (event === "session-start") forgetPolicies(session);
+    if (event === "stop") return stop(input.stop_hook_active === true, dirs, session);
+    // 編集はファイルの場所でプロジェクトを決める（セッションを始めた場所と違うプロジェクトでも検査する）
+    const editing = event === "pre-tool-use" || event === "post-tool-use";
+    root = editing ? projectOfEdit(input, dirs) : firstProjectRoot(dirs);
+    if (!root) return event === "user-prompt-submit" ? firstRunOffer(dirs[0] ?? process.cwd()) : { exitCode: 0 };
     const paths = projectPaths(root);
     let compiled: Compiled;
     try {
       compiled = loadCompiled(paths);
     } catch (err) {
       logHookError(root, event, err);
-      return event === "session-start" ? configErrorNotice(err) : { exitCode: 0 };
+      return configErrorNotice(event, paths, session, err);
     }
     switch (event) {
       case "session-start":
-        return sessionStart(paths, compiled);
+        return sessionStart(paths, compiled, session);
       case "user-prompt-submit":
-        return userPromptSubmit(input, compiled);
+        return userPromptSubmit(input.prompt, paths, compiled, session);
       case "pre-tool-use":
-        return preToolUse(input, paths, compiled);
+        return preToolUse(input, paths, compiled, session);
       case "post-tool-use":
-        return postToolUse(input, paths, compiled);
-      case "stop":
-        return stop(input, paths, compiled);
+        return postToolUse(input, paths, compiled, session);
       default:
         return { exitCode: 0 };
     }

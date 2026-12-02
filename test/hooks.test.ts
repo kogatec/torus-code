@@ -320,6 +320,111 @@ test("session-start：lock.json が壊れていても L0 を返し、注意を�
   assert.match(text, /\n注意：lock\.json を読めません/);
 });
 
+/**
+ * アプリでフォルダを移したセッション。CLAUDE_PROJECT_DIR（runHookProc の第3引数）は、
+ * セッションを始めた空のフォルダのまま変わらない。移った先は、入力の cwd だけに表れる
+ */
+function movedSession(): { root: string; started: string; env: NodeJS.ProcessEnv } {
+  const { root } = setupProject();
+  return { root, started: tmpDir(), env: { HOME: tmpDir() } };
+}
+
+const POLICY_HEADING = "# Torus Code：このプロジェクトの設計方針";
+
+test("フォルダを移ったセッション：編集の検査は、始めた場所ではなくファイルの場所でプロジェクトを決める", () => {
+  const { root, started, env } = movedSession();
+  // cwd も始めた場所のまま（Bash で戻ったなど）でも、ファイルの場所から検査する
+  const input = { session_id: "m1", cwd: started, tool_name: "Write", tool_input: { file_path: path.join(root, "src/repo.ts"), content: SQL_VIOLATION } };
+  runHookProc("pre-tool-use", input, started, env);
+  write(root, "src/repo.ts", SQL_VIOLATION);
+  const post = runHookProc("post-tool-use", input, started, env);
+  assert.ok(isBlock(post), post.stdout);
+  assert.ok(json(post).reason.includes("- L2 [SEC-INJ-002]"));
+});
+
+test("フォルダを移ったセッション：移った先での最初の依頼で方針（L0）を1回だけ渡し、終了時も移った先を検査する", () => {
+  const { root, started, env } = movedSession();
+  assert.equal(runHookProc("session-start", { session_id: "m2", cwd: started }, started, env).stdout, "");
+  const moved = { session_id: "m2", cwd: root };
+  const first = json(runHookProc("user-prompt-submit", { ...moved, prompt: "こんにちは" }, started, env));
+  assert.equal(first.hookSpecificOutput.hookEventName, "UserPromptSubmit");
+  assert.ok(first.hookSpecificOutput.additionalContext.startsWith(POLICY_HEADING));
+  assert.equal(runHookProc("user-prompt-submit", { ...moved, prompt: "こんにちは" }, started, env).stdout, "", "2回目は渡さない");
+
+  // 移った先で違反を書き、cwd が始めた場所に戻ってから終わろうとしても止める
+  const input = { ...moved, tool_name: "Write", tool_input: { file_path: path.join(root, "src/repo.ts"), content: SQL_VIOLATION } };
+  runHookProc("pre-tool-use", input, started, env);
+  write(root, "src/repo.ts", SQL_VIOLATION);
+  runHookProc("post-tool-use", input, started, env);
+  const stop = json(runHookProc("stop", { session_id: "m2", cwd: started }, started, env));
+  assert.equal(stop.decision, "block");
+  assert.ok(stop.reason.includes("\n- src/repo.ts:L2 [SEC-INJ-002]"), stop.reason);
+});
+
+test("フォルダを移ったセッション：依頼より先に編集したら、そのプロジェクトで最初の編集の前に方針（L0）を渡す", () => {
+  const { root, started, env } = movedSession();
+  const pre = (rel: string) =>
+    runHookProc(
+      "pre-tool-use",
+      { session_id: "m3", cwd: started, tool_name: "Write", tool_input: { file_path: path.join(root, rel), content: "" } },
+      started,
+      env,
+    );
+  const first: string = json(pre("src/db/users.ts")).hookSpecificOutput.additionalContext;
+  assert.ok(first.startsWith(POLICY_HEADING), first);
+  assert.ok(first.includes("src/db/users.ts を書くときに確かめること"), first);
+  const second: string = json(pre("src/db/orders.ts"))?.hookSpecificOutput.additionalContext ?? "";
+  assert.ok(!second.includes(POLICY_HEADING), second);
+});
+
+test("セッションの開始・圧縮のあとは、作業したプロジェクトに方針（L0）をもう一度渡す", () => {
+  const { root, started, env } = movedSession();
+  const prompt = () => runHookProc("user-prompt-submit", { session_id: "m4", cwd: root, prompt: "こんにちは" }, started, env);
+  assert.ok(json(prompt()).hookSpecificOutput.additionalContext.startsWith(POLICY_HEADING));
+  assert.equal(prompt().stdout, "");
+  // 圧縮のあと。始めた場所にはプロジェクトがないので、ここでは何も出さない
+  assert.equal(runHookProc("session-start", { session_id: "m4", cwd: started, source: "compact" }, started, env).stdout, "");
+  assert.ok(json(prompt()).hookSpecificOutput.additionalContext.startsWith(POLICY_HEADING));
+});
+
+test("未設定のコードのフォルダへ移ったら、始めた場所ではなく移った先で初回設定を案内する", () => {
+  const started = tmpDir();
+  const code = tmpDir();
+  write(code, "src/a.ts", "export const a = 1;\n");
+  const home = tmpDir();
+  const out = json(runHookProc("user-prompt-submit", { session_id: "m5", cwd: code, prompt: "バグを直して" }, started, { HOME: home }));
+  assert.ok(out.hookSpecificOutput.additionalContext.includes("torus-code:init"));
+  const recorded = JSON.parse(fs.readFileSync(path.join(home, ".torus-code", "first-run.json"), "utf8")).projects;
+  assert.deepEqual(Object.keys(recorded), [fs.realpathSync(code)]);
+});
+
+test("設定を読めないプロジェクトへ途中で来たら、最初の依頼で1回だけ知らせる", () => {
+  const { root, started, env } = movedSession();
+  fs.writeFileSync(path.join(root, ".torus", "profile.yaml"), "primary: [\n");
+  const prompt = () => runHookProc("user-prompt-submit", { session_id: "m6", cwd: root, prompt: "バグを直して" }, started, env);
+  const out = json(prompt());
+  assert.equal(out.hookSpecificOutput.hookEventName, "UserPromptSubmit");
+  assert.ok(out.hookSpecificOutput.additionalContext.startsWith("[Torus Code] 設定を読めないため"));
+  assert.equal(prompt().stdout, "");
+});
+
+test("終了時の検査：同じセッションで2つのプロジェクトを編集したら両方を見て、どちらのファイルか分かるように示す", () => {
+  const projects = [setupProject().root, setupProject().root];
+  const started = tmpDir();
+  const env = { HOME: tmpDir() };
+  for (const root of projects) {
+    const input = { session_id: "m7", cwd: root, tool_name: "Write", tool_input: { file_path: path.join(root, "src/repo.ts"), content: SQL_VIOLATION } };
+    runHookProc("pre-tool-use", input, started, env);
+    write(root, "src/repo.ts", SQL_VIOLATION);
+    runHookProc("post-tool-use", input, started, env);
+  }
+  const stop = json(runHookProc("stop", { session_id: "m7", cwd: started }, started, env));
+  assert.equal(stop.decision, "block");
+  for (const root of projects) {
+    assert.ok(stop.reason.includes(`- ${path.join(root, "src/repo.ts")}:L2 [SEC-INJ-002]`), stop.reason);
+  }
+});
+
 test("標準入力が JSON でなくても、0 で終わる", () => {
   const { root } = setupProject();
   const r = runCli(["hook", "pre-tool-use"], { input: "これは JSON ではない", env: { CLAUDE_PROJECT_DIR: root }, cwd: root });

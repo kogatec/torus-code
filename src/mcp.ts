@@ -15,9 +15,10 @@ import {
 } from "./core/render.ts";
 import { loadCompiled } from "./core/resolve.ts";
 
-const NOT_CONFIGURED = "このプロジェクトは未設定です。/torus-code:init で設計スタイルを選べます";
-
-const projectDirProp = { type: "string", description: "プロジェクトのディレクトリ（省略時は現在のプロジェクト）" };
+const projectDirProp = {
+  type: "string",
+  description: "プロジェクトのディレクトリ（省略時はセッションを始めたフォルダ。途中で別のフォルダへ移ったときは、そのフォルダを渡す）",
+};
 
 const TOOLS = [
   {
@@ -74,10 +75,19 @@ const TOOLS = [
 
 type Args = Record<string, any>;
 
-function projectFor(args: Args, env: NodeJS.ProcessEnv): ProjectPaths | null {
-  const start = args.project_dir ?? env.CLAUDE_PROJECT_DIR ?? process.cwd();
-  const root = findProjectRoot(path.resolve(String(start)));
+/** 設定を探し始める場所。MCP サーバーはセッションを始めた場所で動くので、途中でフォルダを移ったときは project_dir が要る */
+function startOf(args: Args, env: NodeJS.ProcessEnv): string {
+  return path.resolve(String(args.project_dir ?? env.CLAUDE_PROJECT_DIR ?? process.cwd()));
+}
+
+function projectFor(start: string): ProjectPaths | null {
+  const root = findProjectRoot(start);
   return root ? projectPaths(root) : null;
+}
+
+/** 設定が見つからないときの文。探した場所と、別のフォルダで作業しているときの渡し方を示す */
+function notConfigured(start: string): string {
+  return `${start} には Torus Code の設定がありません。別のフォルダで作業しているときは、project_dir にそのフォルダを渡してください。設定するなら /torus-code:init で設計スタイルを選べます`;
 }
 
 function text(t: string, isError = false) {
@@ -94,13 +104,14 @@ function callTool(name: string, args: Args, env: NodeJS.ProcessEnv) {
   if (!TOOLS.some((t) => t.name === name)) return text(`不明なツールです：${name}`, true);
   if (name === "torus_styles") return text(renderStyles(listPacks(BUNDLED_PACKS_DIR)));
 
-  const paths = projectFor(args, env);
+  const start = startOf(args, env);
+  const paths = projectFor(start);
   if (name === "torus_explain") {
     if (typeof args.id !== "string" || !args.id.trim()) return text("id を指定してください", true);
     const found = findPrincipleForExplain(paths, paths ? loadCompiled(paths) : null, args.id);
     return found ? text(renderExplain(found)) : text(`原則 ${args.id} は見つかりません`, true);
   }
-  if (!paths) return text(NOT_CONFIGURED);
+  if (!paths) return text(notConfigured(start));
   const compiled = loadCompiled(paths);
 
   switch (name) {

@@ -70,11 +70,22 @@ export function runCli(args: string[], opts: { cwd?: string; input?: string; env
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
-/** Claude Code と同じく、標準入力に JSON を渡してフックを実行する */
+/** プロジェクトごとのホーム。セッションの記録（~/.torus-code/sessions）が、同じセッション ID を使うテストどうしで混ざらないようにする */
+const homes = new Map<string, string>();
+function homeFor(projectDir: string): string {
+  let home = homes.get(projectDir);
+  if (!home) {
+    home = tmpDir();
+    homes.set(projectDir, home);
+  }
+  return home;
+}
+
+/** Claude Code と同じく、標準入力に JSON を渡してフックを実行する（セッションを projectDir で始めた形。env.HOME で共有もできる） */
 export function runHookProc(event: string, input: unknown, projectDir: string, env: NodeJS.ProcessEnv = {}): RunResult {
   return runCli(["hook", event], {
     input: JSON.stringify(input),
-    env: { CLAUDE_PROJECT_DIR: projectDir, ...env },
+    env: { CLAUDE_PROJECT_DIR: projectDir, HOME: homeFor(projectDir), ...env },
     cwd: projectDir,
   });
 }

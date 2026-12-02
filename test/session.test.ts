@@ -52,6 +52,18 @@ test("meta：既定値と保存", () => {
   assert.equal(readMeta(paths, "s1").reviewRequested, true);
 });
 
+test("meta：policyShown の既定は false。古い版が書いた meta（policyShown がない）も false として読む", () => {
+  const { paths } = setupProject();
+  assert.equal(readMeta(paths, "s1").policyShown, false);
+  const file = path.join(paths.sessionsDir, "s2", "meta.json");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ reviewRequested: true, createdAt: "2026-01-01T00:00:00.000Z" }));
+  const meta = readMeta(paths, "s2");
+  assert.equal(meta.policyShown, false);
+  assert.equal(meta.reviewRequested, true);
+  assert.equal(meta.createdAt, "2026-01-01T00:00:00.000Z");
+});
+
 test("古いセッションだけを消す", () => {
   const { paths } = setupProject();
   writeFileState(paths, "old", state("src/a.ts"));
