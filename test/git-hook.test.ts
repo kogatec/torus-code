@@ -17,7 +17,7 @@ test("export git-hook：pre-commit を書き、自分のものでなければ上
   const text = fs.readFileSync(hook, "utf8");
   assert.ok(text.startsWith("#!/bin/sh\n"));
   assert.ok(text.includes("torus-code"));
-  assert.ok(text.includes('check --project "$(git rev-parse --show-toplevel)" --diff HEAD --fail-on blocking'));
+  assert.ok(text.includes('check --project "$(git rev-parse --show-toplevel)" --staged --fail-on blocking'));
   assert.ok(fs.statSync(hook).mode & 0o100, "実行権限");
   assert.equal(runCli(["export", "git-hook", "--project", root]).status, 0, "自分が書いたものは更新できる");
 
@@ -39,6 +39,27 @@ test("git の pre-commit フックが、必須の違反のあるコミットを�
   write(root, "src/repo.ts", CLEAN_CODE);
   git(root, "add", "src");
   git(root, "commit", "-q", "-m", "x");
+});
+
+test("git の pre-commit フック：コミットする中身だけを見る（追跡していない下書きでは止めず、ステージした違反は止める）", () => {
+  const { root } = setupProject();
+  git(root, "init", "-q");
+  assert.equal(runCli(["export", "git-hook", "--project", root]).status, 0);
+  const commit = () =>
+    spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "x"], { cwd: root, encoding: "utf8" });
+
+  write(root, "src/scratch.ts", SQL_VIOLATION); // 追跡していない下書き
+  write(root, "src/add.ts", CLEAN_CODE);
+  git(root, "add", "src/add.ts");
+  const clean = commit();
+  assert.equal(clean.status, 0, clean.stdout + clean.stderr);
+
+  write(root, "src/repo.ts", SQL_VIOLATION);
+  git(root, "add", "src/repo.ts");
+  write(root, "src/repo.ts", CLEAN_CODE); // 作業ツリーの側だけ直しても、ステージした違反で止める
+  const blocked = commit();
+  assert.notEqual(blocked.status, 0);
+  assert.ok((blocked.stdout + blocked.stderr).includes("src/repo.ts:2"), blocked.stdout + blocked.stderr);
 });
 
 test("git の pre-commit フック：設定がリポジトリのサブディレクトリにあっても、そこを検査する", () => {

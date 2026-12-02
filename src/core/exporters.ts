@@ -62,7 +62,10 @@ function hookCheckArgs(paths: ProjectPaths, topLevel: string): string {
   return args.join(" ");
 }
 
-/** 必須原則の違反があるコミットを止める pre-commit フックを書く。Torus Code が作ったものでなければ上書きしない */
+/**
+ * 必須原則の違反があるコミットを止める pre-commit フックを書く。検査するのはステージした中身だけ
+ * （作業ツリーにしかない変更や、追跡していないファイルでは止めない）。Torus Code が作ったものでなければ上書きしない
+ */
 export function exportGitHook(paths: ProjectPaths): string {
   const gitPath = git(paths.root, ["rev-parse", "--git-path", "hooks/pre-commit"]);
   const topLevel = git(paths.root, ["rev-parse", "--show-toplevel"]);
@@ -75,8 +78,8 @@ export function exportGitHook(paths: ProjectPaths): string {
   }
   const script = [
     "#!/bin/sh",
-    "# torus-code: コミット前に必須原則の違反を検査する",
-    `${shellQuote(path.join(PLUGIN_ROOT, "bin", "torus"))} check ${hookCheckArgs(paths, topLevel.stdout.trim())} --diff HEAD --fail-on blocking`,
+    "# torus-code: コミットする中身（ステージしたもの）に、必須原則の違反がないか検査する",
+    `${shellQuote(path.join(PLUGIN_ROOT, "bin", "torus"))} check ${hookCheckArgs(paths, topLevel.stdout.trim())} --staged --fail-on blocking`,
     "status=$?",
     "# 2 は検査そのものを実行できなかったとき（設定のあるディレクトリを移した・消した、ast-grep が動かないなど）",
     'if [ "$status" -eq 2 ]; then',

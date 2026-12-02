@@ -35,6 +35,7 @@ import {
 } from "./core/render.ts";
 import { loadCompiled, type Compiled } from "./core/resolve.ts";
 import { listFileStates } from "./core/session.ts";
+import { checkStaged } from "./core/staged.ts";
 import { runHook } from "./hooks.ts";
 import { runMcpServer } from "./mcp.ts";
 
@@ -56,9 +57,10 @@ const USAGE = `Torus Code（torus）：選んだ設計スタイルを、AI が�
   lock                                          手で編集したパックを lock.json に記録し直す
 
 検査
-  check [パス...] [--diff <ref>] [--changed] [--json] [--fail-on blocking|error|warning|never]
+  check [パス...] [--diff <ref>] [--changed] [--staged] [--json] [--fail-on blocking|error|warning|never]
                                                 静的検査。既定は必須の違反があれば終了コード 1、
                                                 検査そのものを実行できなければ（--fail-on に関係なく）2。
+                                                --staged はステージした中身（コミットするもの）だけを見る
   audit [--json]                                全体を検査して、原則ごとの件数・例外・前回からの増減を表示する
   review-context [--diff <ref>]                 レビュー役のための材料を表示する
 
@@ -362,16 +364,21 @@ function cmdCheck(args: string[]): number {
   const { values, positionals } = parse(args, {
     diff: { type: "string" },
     changed: { type: "boolean" },
+    staged: { type: "boolean" },
     json: { type: "boolean" },
     "fail-on": { type: "string" },
   });
   const failOn = oneOf(values["fail-on"], ["blocking", "error", "warning", "never"] as const, "--fail-on") ?? "blocking";
+  const otherTargets = [positionals.length > 0, values.diff !== undefined, Boolean(values.changed)];
+  if (values.staged && otherTargets.some(Boolean)) {
+    throw new Error("--staged は、パスや --diff / --changed と一緒には使えません");
+  }
   const paths = configuredPaths(values);
   const compiled = loadCompiled(paths);
-  const result = check(paths, compiled, {
-    paths: positionals.map((p) => path.resolve(p)),
-    diffBase: values.diff ?? (values.changed ? "HEAD" : undefined),
-  });
+  const diffBase: string | undefined = values.diff ?? (values.changed ? "HEAD" : undefined);
+  const result = values.staged
+    ? checkStaged(paths, compiled)
+    : check(paths, compiled, { paths: positionals.map((p) => path.resolve(p)), diffBase });
   out(values.json ? JSON.stringify(result, null, 2) : renderCheckReport(result));
   // 検査そのものを実行できなかったときは、違反がないと確かめられていないので、--fail-on に関係なく通さない
   if (result.errors.length > 0) return 2;

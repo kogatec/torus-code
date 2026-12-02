@@ -45,7 +45,7 @@ Once configured, the following happens automatically:
 | L1 | When you send a request / when a file is first written | Provides steps for the kind of request (bug fix, refactor, new project, feature, tests) and the review points that cannot be checked mechanically for that file. Warns about requests that would likely violate a mandatory principle |
 | L2 | Right after a file is written | Static checks. Reports only the violations **introduced by that edit**. Mandatory violations block progress until fixed (up to 3 times for the same violation) |
 | L3 | When the work ends | Blocks if mandatory violations introduced in this work remain. If 120 or more lines changed, asks the reviewer agent (`torus-reviewer`) for one review |
-| L4 | Any time | `torus audit`, `torus check --changed`, and a git pre-commit hook |
+| L4 | Any time | `torus audit`, `torus check --changed`, and a git pre-commit hook that checks only what you are about to commit |
 
 The plugin also includes MCP tools (`torus_principles`, `torus_check`, `torus_explain`, `torus_record_decision`, `torus_styles`) and a workflow skill (`torus-apply`).
 
@@ -65,8 +65,10 @@ Run `bin/torus help` for all commands. Inside Claude Code, the plugin's `bin/` i
 | Group | Commands |
 |---|---|
 | Configuration | `init`, `styles`, `style` / `style set`, `status`, `principles`, `explain`, `update`, `lock` |
-| Checks | `check` (exits with 1 on mandatory violations by default, and with 2 when the check itself could not run), `audit`, `review-context` |
+| Checks | `check` (exits with 1 on mandatory violations by default, and with 2 when the check itself could not run; `--staged` checks only the staged content), `audit`, `review-context` |
 | Integrations | `export agents-md` (AGENTS.md), `export cursor` (.cursor/rules), `export git-hook` (pre-commit) |
+
+The pre-commit hook checks the staged content, so untracked files and changes you have not staged do not block a commit, and a staged violation is not hidden by a fix that exists only in the working tree. If the check itself cannot run, the commit is stopped. If you exported the hook with an earlier version (which checked the working tree), run `torus export git-hook` again.
 
 ## Design styles (principle packs)
 

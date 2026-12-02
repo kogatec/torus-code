@@ -146,6 +146,15 @@ test("check：検査そのものを実行できなかったときは、--fail-on
   }
 });
 
+test("check --staged：パスや --diff / --changed と一緒には使えない", () => {
+  const { root } = setupProject();
+  for (const extra of [["src/a.ts"], ["--diff", "HEAD"], ["--changed"]]) {
+    const r = runCli(["check", "--project", root, "--staged", ...extra]);
+    assert.equal(r.status, 2, extra.join(" "));
+    assert.ok(r.stderr.includes("--staged"), r.stderr);
+  }
+});
+
 test("未設定のプロジェクトでは、エラーを出して 2", () => {
   const r = runCli(["check", "--project", tmpDir()]);
   assert.equal(r.status, 2);

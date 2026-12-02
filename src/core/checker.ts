@@ -26,9 +26,19 @@ export interface Waiver {
   finding: Finding;
   reason: string;
 }
+/** 変更行の範囲。"all" は全行（追跡していないファイルなど）、null は git の外 */
+export type LineRanges = [number, number][] | "all" | null;
+/** プロジェクトの外に書き出した中身（ステージした中身など）を検査するときの指定 */
+export interface Snapshot {
+  /** 書き出した場所。paths と指摘の file は、ここからの相対パス */
+  dir: string;
+  /** その中身で変えた行の範囲（diffBase の代わりに使う） */
+  changedLines: (relFile: string) => LineRanges;
+}
 export interface CheckOptions {
   paths?: string[];
   diffBase?: string;
+  snapshot?: Snapshot;
 }
 export interface CheckResult {
   findings: Finding[];
@@ -66,20 +76,25 @@ export function astGrepBin(): string {
   return fs.existsSync(local) ? local : "ast-grep";
 }
 
-/** git diff の変更行の範囲。追跡されていないファイルは "all"、git リポジトリでなければ null */
-export function changedLineRanges(root: string, base: string, relFile: string): [number, number][] | "all" | null {
-  if (git(root, ["rev-parse", "--is-inside-work-tree"]).status !== 0) return null;
-  if (git(root, ["ls-files", "--error-unmatch", "--", relFile]).status !== 0) return "all";
-  const diff = git(root, ["diff", "-U0", "--no-color", "--no-ext-diff", base, "--", relFile]);
-  // 基準のコミットがない（最初のコミット前）など、差分を取れないときは絞り込まない
-  if (diff.status !== 0) return "all";
+/** git diff -U0 の出力から、新しい側で変えた行の範囲を取り出す（削除だけの塊は含めない） */
+export function rangesFromDiff(diff: string): [number, number][] {
   const ranges: [number, number][] = [];
-  for (const m of diff.stdout.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)) {
+  for (const m of diff.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)) {
     const start = Number(m[1]);
     const count = m[2] === undefined ? 1 : Number(m[2]);
     if (count > 0) ranges.push([start, start + count - 1]);
   }
   return ranges;
+}
+
+/** git diff の変更行の範囲。追跡されていないファイルは "all"、git リポジトリでなければ null */
+export function changedLineRanges(root: string, base: string, relFile: string): LineRanges {
+  if (git(root, ["rev-parse", "--is-inside-work-tree"]).status !== 0) return null;
+  if (git(root, ["ls-files", "--error-unmatch", "--", relFile]).status !== 0) return "all";
+  const diff = git(root, ["diff", "-U0", "--no-color", "--no-ext-diff", base, "--", relFile]);
+  // 基準のコミットがない（最初のコミット前）など、差分を取れないときは絞り込まない
+  if (diff.status !== 0) return "all";
+  return rangesFromDiff(diff.stdout);
 }
 
 /** before より多く現れた指紋の指摘だけを返す（多重集合の差） */
@@ -176,18 +191,49 @@ function allowFor(lines: string[], finding: Finding): AllowVerdict {
   return invalid ? { kind: "invalid" } : { kind: "none" };
 }
 
+/** 指摘のない空の結果 */
+export function emptyResult(): CheckResult {
+  return { findings: [], waived: [], invalidAllows: [], filesScanned: 0, errors: [], notes: [] };
+}
+
+/** 指摘を変更行に絞るときの範囲の求め方。絞り込まないなら null（git の外で diffBase を指定したときは知らせる） */
+function changedLinesSource(root: string, opts: CheckOptions, result: CheckResult): ((file: string) => LineRanges) | null {
+  if (opts.snapshot) return opts.snapshot.changedLines;
+  const base = opts.diffBase;
+  if (base === undefined) return null;
+  if (git(root, ["rev-parse", "--is-inside-work-tree"]).status !== 0) {
+    result.notes.push("git リポジトリではないため差分での絞り込みをしませんでした");
+    return null;
+  }
+  return (file) => changedLineRanges(root, base, file);
+}
+
+/** 変更行と重なる指摘だけを残す（範囲が "all" か null のファイルは、すべて残す） */
+function keepChangedLines(found: Finding[], rangesOf: ((file: string) => LineRanges) | null): Finding[] {
+  if (rangesOf === null) return found;
+  const rangesByFile = new Map<string, LineRanges>();
+  return found.filter((f) => {
+    if (!rangesByFile.has(f.file)) rangesByFile.set(f.file, rangesOf(f.file));
+    const ranges = rangesByFile.get(f.file);
+    if (ranges === "all" || ranges === null || ranges === undefined) return true;
+    return ranges.some(([from, to]) => f.line <= to && f.endLine >= from);
+  });
+}
+
 /** ast-grep で検査し、除外・差分での絞り込み・torus-allow の例外を適用した結果を返す */
 export function check(paths: ProjectPaths, compiled: Compiled, opts: CheckOptions = {}): CheckResult {
-  const result: CheckResult = { findings: [], waived: [], invalidAllows: [], filesScanned: 0, errors: [], notes: [] };
+  const result = emptyResult();
   const root = paths.root;
+  // 中身を読む場所。ふだんはプロジェクトそのもの、snapshot のときは書き出した先
+  const sourceDir = opts.snapshot?.dir ?? root;
   const targets: string[] = [];
   const kinds = new Set<Language | "dir">();
   let wholeProject = true;
   if (opts.paths && opts.paths.length > 0) {
     wholeProject = false;
     for (const p of opts.paths) {
-      const abs = path.resolve(root, p);
-      const rel = relativeToRoot(root, abs);
+      const abs = path.resolve(sourceDir, p);
+      const rel = relativeToRoot(sourceDir, abs);
       if (rel === null || !fs.existsSync(abs)) continue;
       const kind = fs.statSync(abs).isFile() ? languageOf(abs) : "dir";
       if (!kind) continue;
@@ -204,7 +250,7 @@ export function check(paths: ProjectPaths, compiled: Compiled, opts: CheckOption
   const args = ["scan", "-c", sgconfig, "--json=stream", "--include-metadata", "--inspect", "summary"];
   for (const g of [...EXCLUDE_GLOBS, ...buildOutputGlobs(root)]) args.push("--globs", g);
   args.push(...targets);
-  const run = spawnSync(astGrepBin(), args, { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  const run = spawnSync(astGrepBin(), args, { cwd: sourceDir, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
   if (run.error) {
     result.errors.push(`ast-grep を実行できませんでした：${run.error.message}`);
     return result;
@@ -232,7 +278,7 @@ export function check(paths: ProjectPaths, compiled: Compiled, opts: CheckOption
     const ruleId = raw.ruleId.replace(/__tsx$/, "");
     const rule = ruleById.get(ruleId);
     if (!rule) continue;
-    const file = relativeToRoot(root, path.resolve(root, raw.file));
+    const file = relativeToRoot(sourceDir, path.resolve(sourceDir, raw.file));
     if (file === null || EXCLUDED_DIR_RE.test(file + "/") || GENERATED_FILE_RE.test(file)) continue;
     if (inBuildOutput(root, file, buildOutputCache)) continue;
     const principle = raw.metadata?.principle ?? rule.principle;
@@ -257,28 +303,15 @@ export function check(paths: ProjectPaths, compiled: Compiled, opts: CheckOption
     });
   }
 
-  let kept = found;
-  if (opts.diffBase !== undefined && found.length > 0) {
-    const insideGit = git(root, ["rev-parse", "--is-inside-work-tree"]).status === 0;
-    if (!insideGit) {
-      result.notes.push("git リポジトリではないため差分での絞り込みをしませんでした");
-    } else {
-      const rangesByFile = new Map<string, [number, number][] | "all" | null>();
-      kept = found.filter((f) => {
-        if (!rangesByFile.has(f.file)) rangesByFile.set(f.file, changedLineRanges(root, opts.diffBase!, f.file));
-        const ranges = rangesByFile.get(f.file);
-        if (ranges === "all" || ranges === null || ranges === undefined) return true;
-        return ranges.some(([from, to]) => f.line <= to && f.endLine >= from);
-      });
-    }
-  }
+  const kept = found.length > 0 ? keepChangedLines(found, changedLinesSource(root, opts, result)) : found;
 
+  // torus-allow も、検査した中身（snapshot なら書き出した先）から読む
   const linesByFile = new Map<string, string[]>();
   const linesOf = (file: string): string[] => {
     let lines = linesByFile.get(file);
     if (!lines) {
       try {
-        lines = fs.readFileSync(path.join(root, file), "utf8").split(/\r?\n/);
+        lines = fs.readFileSync(path.join(sourceDir, file), "utf8").split(/\r?\n/);
       } catch {
         lines = [];
       }
