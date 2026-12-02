@@ -35,7 +35,10 @@ export interface CheckResult {
   waived: Waiver[];
   invalidAllows: Finding[];
   filesScanned: number;
+  /** 検査を最後まで実行できなかった理由。あれば、違反がないことは確かめられていない */
   errors: string[];
+  /** 検査はできたが、知らせておくこと（git の外なので差分で絞り込まなかった、など） */
+  notes: string[];
 }
 
 const SEVERITY_ORDER: Record<string, number> = { error: 0, warning: 1, info: 2, hint: 3 };
@@ -175,7 +178,7 @@ function allowFor(lines: string[], finding: Finding): AllowVerdict {
 
 /** ast-grep で検査し、除外・差分での絞り込み・torus-allow の例外を適用した結果を返す */
 export function check(paths: ProjectPaths, compiled: Compiled, opts: CheckOptions = {}): CheckResult {
-  const result: CheckResult = { findings: [], waived: [], invalidAllows: [], filesScanned: 0, errors: [] };
+  const result: CheckResult = { findings: [], waived: [], invalidAllows: [], filesScanned: 0, errors: [], notes: [] };
   const root = paths.root;
   const targets: string[] = [];
   const kinds = new Set<Language | "dir">();
@@ -258,7 +261,7 @@ export function check(paths: ProjectPaths, compiled: Compiled, opts: CheckOption
   if (opts.diffBase !== undefined && found.length > 0) {
     const insideGit = git(root, ["rev-parse", "--is-inside-work-tree"]).status === 0;
     if (!insideGit) {
-      result.errors.push("git リポジトリではないため差分での絞り込みをしませんでした");
+      result.notes.push("git リポジトリではないため差分での絞り込みをしませんでした");
     } else {
       const rangesByFile = new Map<string, [number, number][] | "all" | null>();
       kept = found.filter((f) => {

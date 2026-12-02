@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { parseProfile } from "../src/core/profile.ts";
+import { loadCompiled } from "../src/core/resolve.ts";
 import { BIN, CLEAN_CODE, git, runCli, setupProject, SQL_VIOLATION, tmpDir, write } from "./helpers.ts";
 
 function initIn(dir: string, ...extra: string[]) {
@@ -106,7 +107,7 @@ test("check --json：CheckResult をそのまま出す。パスの指定と、�
   const r = runCli(["check", "--json", "src/a.ts"], { cwd: root });
   assert.equal(r.status, 1);
   const result = JSON.parse(r.stdout);
-  assert.deepEqual(Object.keys(result).sort(), ["errors", "filesScanned", "findings", "invalidAllows", "waived"]);
+  assert.deepEqual(Object.keys(result).sort(), ["errors", "filesScanned", "findings", "invalidAllows", "notes", "waived"]);
   const files = result.findings.filter((f: any) => f.principle === "SEC-INJ-002").map((f: any) => f.file);
   assert.deepEqual(files, ["src/a.ts"]);
   assert.equal(result.findings[0].blocking, true);
@@ -128,6 +129,21 @@ test("check --diff / --changed：変更した行だけを対象にする", () =>
   assert.equal(r.status, 1);
   assert.ok(r.stdout.includes("src/a.ts:5:"));
   assert.ok(!r.stdout.includes("src/a.ts:2:"));
+});
+
+test("check：検査そのものを実行できなかったときは、--fail-on に関係なく 2（指摘がないことにしない）", () => {
+  const { root, paths } = setupProject();
+  write(root, "src/repo.ts", SQL_VIOLATION);
+  // コンパイル済みのルールを1本壊して、ast-grep が設定を読めない状態を作る
+  const ruleDir = path.join(path.dirname(loadCompiled(paths).sgconfig), "rules", "TypeScript");
+  const [rule] = fs.readdirSync(ruleDir);
+  fs.writeFileSync(path.join(ruleDir, rule), 'id: broken\nlanguage: TypeScript\nrule: { regex: "(" }\n');
+  for (const failOn of ["blocking", "never"]) {
+    const r = runCli(["check", "--project", root, "--fail-on", failOn]);
+    assert.equal(r.status, 2, `--fail-on ${failOn}`);
+    assert.ok(r.stdout.includes("注意：ast-grep が失敗しました"), r.stdout);
+    assert.ok(!r.stdout.includes("指摘はありません"), r.stdout);
+  }
 });
 
 test("未設定のプロジェクトでは、エラーを出して 2", () => {

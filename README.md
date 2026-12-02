@@ -65,7 +65,7 @@ Run `bin/torus help` for all commands. Inside Claude Code, the plugin's `bin/` i
 | Group | Commands |
 |---|---|
 | Configuration | `init`, `styles`, `style` / `style set`, `status`, `principles`, `explain`, `update`, `lock` |
-| Checks | `check` (exits with 1 on mandatory violations by default), `audit`, `review-context` |
+| Checks | `check` (exits with 1 on mandatory violations by default, and with 2 when the check itself could not run), `audit`, `review-context` |
 | Integrations | `export agents-md` (AGENTS.md), `export cursor` (.cursor/rules), `export git-hook` (pre-commit) |
 
 ## Design styles (principle packs)

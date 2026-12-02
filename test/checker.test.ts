@@ -132,6 +132,7 @@ test("パックが javascript を宣言していなければ（古い版のパ�
     invalidAllows: [],
     filesScanned: 0,
     errors: [],
+    notes: [],
   });
 });
 
@@ -227,7 +228,7 @@ test("paths を指定すると、そのファイルだけを検査する（存�
   assert.deepEqual(inj(one).map((f) => f.file), ["src/a.ts"]);
   assert.equal(one.filesScanned, 1);
   const none = check(paths, compiled, { paths: ["nothing.ts", "README.md"] });
-  assert.deepEqual(none, { findings: [], waived: [], invalidAllows: [], filesScanned: 0, errors: [] });
+  assert.deepEqual(none, { findings: [], waived: [], invalidAllows: [], filesScanned: 0, errors: [], notes: [] });
   const dir = check(paths, compiled, { paths: ["src"] });
   assert.equal(inj(dir).length, 2);
 });
@@ -297,12 +298,13 @@ test("diffBase：変更した行の指摘だけ残る", () => {
   assert.equal(inj(check(paths, compiled, { diffBase: "HEAD~1" })).length, 2);
 });
 
-test("diffBase：git リポジトリでなければ絞り込まずに知らせる", () => {
+test("diffBase：git リポジトリでなければ絞り込まずに知らせる（検査はできているので errors ではなく notes）", () => {
   const { root, paths, compiled } = setupProject();
   write(root, "src/a.ts", SQL_VIOLATION);
   const result = check(paths, compiled, { diffBase: "HEAD" });
   assert.equal(inj(result).length, 1);
-  assert.ok(result.errors.includes("git リポジトリではないため差分での絞り込みをしませんでした"));
+  assert.deepEqual(result.notes, ["git リポジトリではないため差分での絞り込みをしませんでした"]);
+  assert.deepEqual(result.errors, []);
 });
 
 test("changedLineRanges：変更行・追跡外・git 外", () => {

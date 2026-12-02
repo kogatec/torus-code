@@ -57,7 +57,8 @@ const USAGE = `Torus Code（torus）：選んだ設計スタイルを、AI が�
 
 検査
   check [パス...] [--diff <ref>] [--changed] [--json] [--fail-on blocking|error|warning|never]
-                                                静的検査（既定は必須の違反があれば終了コード 1）
+                                                静的検査。既定は必須の違反があれば終了コード 1、
+                                                検査そのものを実行できなければ（--fail-on に関係なく）2。
   audit [--json]                                全体を検査して、原則ごとの件数・例外・前回からの増減を表示する
   review-context [--diff <ref>]                 レビュー役のための材料を表示する
 
@@ -372,6 +373,8 @@ function cmdCheck(args: string[]): number {
     diffBase: values.diff ?? (values.changed ? "HEAD" : undefined),
   });
   out(values.json ? JSON.stringify(result, null, 2) : renderCheckReport(result));
+  // 検査そのものを実行できなかったときは、違反がないと確かめられていないので、--fail-on に関係なく通さない
+  if (result.errors.length > 0) return 2;
   return failsOn(result, failOn) ? 1 : 0;
 }
 

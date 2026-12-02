@@ -171,10 +171,16 @@ export function renderFindingsFeedback(
   return { blocking: blockingText, advisory: advisoryText };
 }
 
+/** 検査の結果を、人と AI が読む文章にする（torus check と MCP の torus_check） */
 export function renderCheckReport(result: CheckResult): string {
   const lines: string[] = [];
   if (result.findings.length === 0) {
-    lines.push(`指摘はありません（${result.filesScanned} ファイル）`);
+    // 検査が途中で止まったときは「指摘はありません」と言わない（読んだ人や AI が、問題なしと受け取るため）
+    lines.push(
+      result.errors.length > 0
+        ? "検査を最後まで実行できなかったため、指摘がないとは言えません"
+        : `指摘はありません（${result.filesScanned} ファイル）`,
+    );
     if (result.waived.length) lines.push(`例外 ${result.waived.length}`);
   } else {
     const byFile = new Map<string, Finding[]>();
@@ -194,6 +200,7 @@ export function renderCheckReport(result: CheckResult): string {
       `必須の違反 ${count((f) => f.blocking)} ／ error ${count((f) => f.severity === "error")} ／ warning ${count((f) => f.severity === "warning")} ／ info ${count((f) => f.severity === "info" || f.severity === "hint")} ／ 例外 ${result.waived.length} ／ 理由のない例外 ${result.invalidAllows.length}`,
     );
   }
+  for (const n of result.notes) lines.push(`注意：${n}`);
   for (const e of result.errors) lines.push(`注意：${e}`);
   return lines.join("\n");
 }
