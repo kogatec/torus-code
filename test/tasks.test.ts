@@ -15,6 +15,22 @@ test("依頼の種類を判定する", () => {
   assert.deepEqual(classifyPrompt("こんにちは"), []);
 });
 
+test("「直す」の言い方の違いや「落ちます」「動きません」もバグ修正と判定し、「見直す」「直接」は判定しない", () => {
+  for (const prompt of ["これを直す", "ログインの処理を直したい", "直せますか", "直そう", "画面が落ちます", "保存が動きません"]) {
+    assert.deepEqual(classifyPrompt(prompt), ["bugfix"], prompt);
+  }
+  for (const prompt of ["設計を見直す", "値を直接書く"]) assert.ok(!classifyPrompt(prompt).includes("bugfix"), prompt);
+});
+
+test("「書き直す」「作り直す」「やり直す」「考え直す」「手直し」は判定せず、「動いていない」「動いてない」「直らない」は拾う", () => {
+  for (const prompt of ["文章を書き直す", "画面を作り直す", "最初からやり直す", "方針を考え直す", "少し手直しする"]) {
+    assert.ok(!classifyPrompt(prompt).includes("bugfix"), prompt);
+  }
+  for (const prompt of ["ログインが動いていない", "保存が動いてない", "何度やっても直らない"]) {
+    assert.deepEqual(classifyPrompt(prompt), ["bugfix"], prompt);
+  }
+});
+
 test("判定は優先順で最大2件", () => {
   assert.deepEqual(classifyPrompt("バグを直して、リファクタして、機能も追加して"), ["bugfix", "refactor"]);
   assert.equal(classifyPrompt("FIX the BUG").length, 1);

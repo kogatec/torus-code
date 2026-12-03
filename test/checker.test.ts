@@ -233,6 +233,14 @@ test("paths を指定すると、そのファイルだけを検査する（存�
   assert.equal(inj(dir).length, 2);
 });
 
+test("- で始まる名前のファイルも、ast-grep のオプションとして読ませずに検査する", () => {
+  const { root, paths, compiled } = setupProject();
+  write(root, "-x.ts", SQL_VIOLATION);
+  const one = check(paths, compiled, { paths: ["-x.ts"] });
+  assert.deepEqual(one.errors, []);
+  assert.deepEqual(inj(one).map((f) => f.file), ["-x.ts"]);
+});
+
 test("node_modules や .torus の中は検査しない", () => {
   const { root, paths, compiled } = setupProject();
   write(root, "node_modules/x/index.ts", SQL_VIOLATION);
@@ -324,6 +332,19 @@ test("changedLineRanges：変更行・追跡外・git 外", () => {
   // 削除だけの変更（行数 0）は範囲に含めない
   write(root, "src/a.ts", "1\n2\n4\n5\n");
   assert.deepEqual(changedLineRanges(root, "HEAD", "src/a.ts"), []);
+});
+
+test("changedLineRanges：[ ] を含む名前でも、そのファイル自身の変更行だけを返す", () => {
+  const { root } = setupProject();
+  git(root, "init", "-q");
+  write(root, "pages/[id].ts", "1\n2\n");
+  write(root, "pages/i.ts", "1\n2\n");
+  git(root, "add", "-A");
+  git(root, "commit", "-q", "-m", "first");
+  // [id] をパターンとして読むと、i.ts の変更行（1〜4行目）が混ざる
+  write(root, "pages/[id].ts", "1\n2\n3\n");
+  write(root, "pages/i.ts", "x\ny\nz\nw\n");
+  assert.deepEqual(changedLineRanges(root, "HEAD", "pages/[id].ts"), [[3, 3]]);
 });
 
 function fake(fingerprint: string, line = 1): Finding {

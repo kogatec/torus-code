@@ -90,8 +90,9 @@ export function rangesFromDiff(diff: string): [number, number][] {
 /** git diff の変更行の範囲。追跡されていないファイルは "all"、git リポジトリでなければ null */
 export function changedLineRanges(root: string, base: string, relFile: string): LineRanges {
   if (git(root, ["rev-parse", "--is-inside-work-tree"]).status !== 0) return null;
-  if (git(root, ["ls-files", "--error-unmatch", "--", relFile]).status !== 0) return "all";
-  const diff = git(root, ["diff", "-U0", "--no-color", "--no-ext-diff", base, "--", relFile]);
+  // パスは字句どおりに渡す（[id].tsx のような名前が、ほかのファイルにも当たるパターンとして読まれないように）
+  if (git(root, ["--literal-pathspecs", "ls-files", "--error-unmatch", "--", relFile]).status !== 0) return "all";
+  const diff = git(root, ["--literal-pathspecs", "diff", "-U0", "--no-color", "--no-ext-diff", base, "--", relFile]);
   // 基準のコミットがない（最初のコミット前）など、差分を取れないときは絞り込まない
   if (diff.status !== 0) return "all";
   return rangesFromDiff(diff.stdout);
@@ -249,7 +250,8 @@ export function check(paths: ProjectPaths, compiled: Compiled, opts: CheckOption
 
   const args = ["scan", "-c", sgconfig, "--json=stream", "--include-metadata", "--inspect", "summary"];
   for (const g of [...EXCLUDE_GLOBS, ...buildOutputGlobs(root)]) args.push("--globs", g);
-  args.push(...targets);
+  // -- の後ろに置き、- で始まる名前のファイルをオプションとして読ませない
+  if (targets.length > 0) args.push("--", ...targets);
   const run = spawnSync(astGrepBin(), args, { cwd: sourceDir, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
   if (run.error) {
     result.errors.push(`ast-grep を実行できませんでした：${run.error.message}`);

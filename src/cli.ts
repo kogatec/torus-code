@@ -4,7 +4,7 @@ import readline from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { check, type CheckResult, type Finding } from "./core/checker.ts";
 import { exportAgentsMd, exportCursorRules, exportGitHook } from "./core/exporters.ts";
-import { git } from "./core/git.ts";
+import { git, gitNames } from "./core/git.ts";
 import { listPacks } from "./core/packs.ts";
 import {
   BUNDLED_PACKS_DIR,
@@ -422,8 +422,12 @@ function cmdAudit(args: string[]): number {
     sev[f.severity] = (sev[f.severity] ?? 0) + 1;
   }
   const record: AuditRecord = { ts: new Date().toISOString(), total: result.findings.length, byPrinciple };
-  fs.mkdirSync(path.dirname(paths.auditHistory), { recursive: true });
-  fs.appendFileSync(paths.auditHistory, JSON.stringify(record) + "\n");
+  // 検査を最後まで実行できなかったときは件数が不完全なので、履歴に残さない（次の監査の増減が狂うため）
+  const complete = result.errors.length === 0;
+  if (complete) {
+    fs.mkdirSync(path.dirname(paths.auditHistory), { recursive: true });
+    fs.appendFileSync(paths.auditHistory, JSON.stringify(record) + "\n");
+  }
 
   const waived = result.waived.map((w) => ({
     file: w.finding.file,
@@ -445,18 +449,20 @@ function cmdAudit(args: string[]): number {
           waived,
           invalidAllows: invalid,
           previous: previous ? { ts: previous.ts, total: previous.total } : null,
-          delta: previous ? record.total - previous.total : null,
+          delta: previous && complete ? record.total - previous.total : null,
           errors: result.errors,
+          recorded: complete,
         },
         null,
         2,
       ),
     );
-    return 0;
+    return complete ? 0 : 2;
   }
 
   out(`## 監査結果（${result.filesScanned} ファイル）`);
   out(`指摘 ${record.total} 件 ／ 必須の違反 ${result.findings.filter((f) => f.blocking).length} 件`);
+  if (!complete) out("検査を最後まで実行できなかったため、この件数は不完全です。履歴には記録していません。");
   out();
   out("### 原則ごとの件数");
   const ids = Object.keys(byPrinciple).sort((a, b) => byPrinciple[b] - byPrinciple[a] || a.localeCompare(b));
@@ -477,7 +483,9 @@ function cmdAudit(args: string[]): number {
     for (const w of invalid) out(`- ${w.file}:${w.line} [${w.principle}]`);
   }
   out();
-  if (previous) {
+  if (!complete) {
+    out("### 前回からの増減\n検査を最後まで実行できなかったため、比べていません");
+  } else if (previous) {
     out(`### 前回（${previous.ts}）からの増減`);
     out(`全体：${previous.total} → ${record.total}（${signed(record.total - previous.total)}）`);
     const all = new Set([...Object.keys(previous.byPrinciple), ...ids]);
@@ -489,7 +497,7 @@ function cmdAudit(args: string[]): number {
     out("### 前回からの増減\n前回の記録はありません（今回が最初の監査です）");
   }
   for (const e of result.errors) out(`注意：${e}`);
-  return 0;
+  return complete ? 0 : 2;
 }
 
 function cmdUpdate(args: string[]): number {
@@ -538,9 +546,21 @@ function cmdExport(args: string[]): number {
   return 0;
 }
 
-function gitLines(root: string, args: string[]): string[] {
-  const r = git(root, args);
-  return r.status === 0 ? r.stdout.split("\n").filter(Boolean) : [];
+function noSuchBase(ref: string): Error {
+  return new Error(`基準 ${ref} が見つかりません（--diff にはコミットかブランチを指定してください）`);
+}
+
+/**
+ * review-context の対象：基準から変えたファイル。最初のコミット前（HEAD がない）なら、追跡中のファイルすべて。
+ * 基準は実在するコミットに限る（打ち間違いで全ファイルが対象になるのを防ぐ）。基準の後ろに -- を置き、
+ * 同じ名前のファイルやディレクトリがあっても基準として読ませる。一覧を取れなければ、黙って空にせずエラーにする
+ */
+function changedSince(root: string, ref: string): string[] {
+  if (git(root, ["rev-parse", "--verify", "--quiet", "HEAD"]).status !== 0) return gitNames(root, ["ls-files"]) ?? [];
+  if (git(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).status !== 0) throw noSuchBase(ref);
+  const names = gitNames(root, ["diff", "--name-only", "--relative", "--end-of-options", ref, "--"]);
+  if (names === null) throw new Error(`基準 ${ref} からの変更を一覧できませんでした`);
+  return names;
 }
 
 function latestSessionFiles(paths: ProjectPaths): string[] {
@@ -558,14 +578,14 @@ function cmdReviewContext(args: string[]): number {
   const paths = configuredPaths(values);
   const compiled = loadCompiled(paths);
   const ref: string = values.diff ?? "HEAD";
+  // - で始まる値は、git のオプションとして読まれないよう、最初のコミット前でも受け付けない
+  if (ref.startsWith("-")) throw noSuchBase(ref);
   const inGit = git(paths.root, ["rev-parse", "--is-inside-work-tree"]).status === 0;
 
   let candidates: string[];
   if (inGit) {
-    const diffNames = git(paths.root, ["diff", "--name-only", "--relative", ref]);
-    // 最初のコミット前など、基準がないときは追跡中のファイルすべてを対象にする
-    const changed = diffNames.status === 0 ? diffNames.stdout.split("\n").filter(Boolean) : gitLines(paths.root, ["ls-files"]);
-    candidates = [...changed, ...gitLines(paths.root, ["ls-files", "--others", "--exclude-standard"])];
+    const untracked = gitNames(paths.root, ["ls-files", "--others", "--exclude-standard"]) ?? [];
+    candidates = [...changedSince(paths.root, ref), ...untracked];
   } else {
     candidates = latestSessionFiles(paths);
   }
@@ -592,7 +612,7 @@ function cmdReviewContext(args: string[]): number {
   }
   for (const e of result.errors) out(`注意：${e}`);
   if (inGit) {
-    const diff = git(paths.root, ["diff", ref, "--", ...files]);
+    const diff = git(paths.root, ["--literal-pathspecs", "diff", "--end-of-options", ref, "--", ...files]);
     const lines = diff.status === 0 ? diff.stdout.split("\n") : [];
     out();
     out("## git diff");

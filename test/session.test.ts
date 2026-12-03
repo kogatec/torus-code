@@ -17,7 +17,6 @@ import { setupProject } from "./helpers.ts";
 function state(file: string): FileState {
   return {
     file,
-    existedAtStart: true,
     firstBaseline: ["a"],
     lastBaseline: ["a", "b"],
     blockedCounts: { b: 2 },

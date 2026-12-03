@@ -4,8 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { parseProfile } from "../src/core/profile.ts";
-import { loadCompiled } from "../src/core/resolve.ts";
-import { BIN, CLEAN_CODE, git, runCli, setupProject, SQL_VIOLATION, tmpDir, write } from "./helpers.ts";
+import { BIN, breakCompiledRule, CLEAN_CODE, git, runCli, setupProject, SQL_VIOLATION, tmpDir, write } from "./helpers.ts";
 
 function initIn(dir: string, ...extra: string[]) {
   return runCli(["init", "--project", dir, "--primary", "security-resilience", "--secondary", "maintainable", ...extra]);
@@ -134,10 +133,7 @@ test("check --diff / --changed：変更した行だけを対象にする", () =>
 test("check：検査そのものを実行できなかったときは、--fail-on に関係なく 2（指摘がないことにしない）", () => {
   const { root, paths } = setupProject();
   write(root, "src/repo.ts", SQL_VIOLATION);
-  // コンパイル済みのルールを1本壊して、ast-grep が設定を読めない状態を作る
-  const ruleDir = path.join(path.dirname(loadCompiled(paths).sgconfig), "rules", "TypeScript");
-  const [rule] = fs.readdirSync(ruleDir);
-  fs.writeFileSync(path.join(ruleDir, rule), 'id: broken\nlanguage: TypeScript\nrule: { regex: "(" }\n');
+  breakCompiledRule(paths);
   for (const failOn of ["blocking", "never"]) {
     const r = runCli(["check", "--project", root, "--fail-on", failOn]);
     assert.equal(r.status, 2, `--fail-on ${failOn}`);
@@ -264,6 +260,24 @@ test("audit：件数・例外・前回からの増減を出し、履歴を追記
   assert.equal(json.delta, 0);
 });
 
+test("audit：検査を実行できなかったときは履歴に記録せず、増減も出さず、2 で終わる", () => {
+  const { root, paths } = setupProject();
+  write(root, "src/a.ts", SQL_VIOLATION);
+  assert.equal(runCli(["audit", "--project", root]).status, 0);
+  const historyFile = path.join(root, ".torus", "audit-history.jsonl");
+  const before = fs.readFileSync(historyFile, "utf8");
+  breakCompiledRule(paths);
+  const r = runCli(["audit", "--project", root]);
+  assert.equal(r.status, 2);
+  assert.ok(r.stdout.includes("履歴には記録していません"), r.stdout);
+  assert.ok(r.stdout.includes("比べていません"), r.stdout);
+  const json = runCli(["audit", "--json", "--project", root]);
+  assert.equal(json.status, 2);
+  assert.equal(JSON.parse(json.stdout).recorded, false);
+  assert.equal(JSON.parse(json.stdout).delta, null);
+  assert.equal(fs.readFileSync(historyFile, "utf8"), before, "履歴は増えない");
+});
+
 test("update・lock", () => {
   const { root } = setupProject();
   assert.ok(runCli(["update", "--project", root]).stdout.startsWith("更新はありません"));
@@ -296,6 +310,49 @@ test("review-context：git の変更ファイルごとの観点・静的検査�
   assert.ok(r.stdout.includes("## src/new.ts"));
   assert.ok(!r.stdout.includes("## README.md"));
   assert.ok(r.stdout.includes("## git diff\ndiff --git a/src/db/repo.ts"));
+});
+
+test("review-context：日本語の名前も拾い、存在しない基準や - で始まる基準はエラーにする", () => {
+  const { root } = setupProject();
+  git(root, "init", "-q");
+  write(root, "src/計算.ts", CLEAN_CODE);
+  git(root, "add", "src");
+  git(root, "commit", "-q", "-m", "first");
+  write(root, "src/計算.ts", CLEAN_CODE + SQL_VIOLATION); // 追跡中で変更あり
+  write(root, "src/設計.ts", SQL_VIOLATION); // 追跡していない
+  const r = runCli(["review-context", "--project", root]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.stdout.includes("## src/計算.ts\n"), r.stdout);
+  assert.ok(r.stdout.includes("## src/設計.ts\n"), r.stdout);
+  for (const ref of ["no-such-ref", "--output=leak.txt"]) {
+    const bad = runCli(["review-context", "--project", root, `--diff=${ref}`]);
+    assert.equal(bad.status, 2, ref);
+    assert.ok(bad.stderr.includes(`基準 ${ref} が見つかりません`), bad.stderr);
+  }
+  assert.ok(!fs.existsSync(path.join(root, "leak.txt")), "git のオプションとして読まれない");
+});
+
+test("review-context：最初のコミット前でも、- で始まる基準は git のオプションとして読まずにエラーにする", () => {
+  const { root } = setupProject();
+  git(root, "init", "-q");
+  write(root, "src/a.ts", SQL_VIOLATION);
+  const r = runCli(["review-context", "--project", root, "--diff=--output=leak.txt"]);
+  assert.equal(r.status, 2);
+  assert.ok(r.stderr.includes("基準 --output=leak.txt が見つかりません"), r.stderr);
+  assert.ok(!fs.existsSync(path.join(root, "leak.txt")), "git のオプションとして読まれない");
+});
+
+test("review-context：基準と同じ名前のディレクトリがあっても、基準として読む", () => {
+  const { root } = setupProject();
+  git(root, "init", "-q");
+  write(root, "docs/a.ts", CLEAN_CODE);
+  git(root, "add", "-A");
+  git(root, "commit", "-q", "-m", "first");
+  git(root, "branch", "docs");
+  write(root, "docs/a.ts", CLEAN_CODE + SQL_VIOLATION);
+  const r = runCli(["review-context", "--project", root, "--diff", "docs"]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.stdout.includes("## docs/a.ts\n"), r.stdout);
 });
 
 test("review-context：git でなければ最新のセッションで触ったファイルを使う", () => {

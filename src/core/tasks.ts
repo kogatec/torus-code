@@ -4,7 +4,12 @@ export type TaskType = "bugfix" | "refactor" | "new" | "feature" | "test";
 
 /** 判定の優先順 */
 const TASK_PATTERNS: [TaskType, RegExp][] = [
-  ["bugfix", /バグ|不具合|直して|修正|エラー|落ちる|動かない|壊れ|\bfix|\bbug|\berror|crash|broken|regression/i],
+  // 「直す・直して・直したい・直せる・直そう・直らない」を拾う。見直す・手直し・書き直す・作り直す・やり直す・考え直す・立て直す
+  // （直 の前が 見 手 き り え て）は作り直しなので除く。「直接」「素直」は 直 の後ろが違うので当たらない
+  [
+    "bugfix",
+    /バグ|不具合|(?<![見手きりえて])直[しすせそ]|直らない|修正|エラー|落ち(?:る|ます|て|た)|動か(?:ない|なく)|動い(?:てい|て)ない|動きません|動作しない|壊れ|\bfix|\bbug|\berror|crash|broken|regression/i,
+  ],
   ["refactor", /リファクタ|整理|きれいに|綺麗に|読みやすく|分割|共通化|refactor|clean ?up|restructure|simplif/i],
   ["new", /新しく作|新規|ゼロから|一から|scaffold|from scratch|new (project|app|service)/i],
   ["feature", /追加|実装|作って|作成|対応して|機能|できるように|\badd\b|implement|feature|support|create|build/i],

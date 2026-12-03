@@ -62,6 +62,21 @@ test("git の pre-commit フック：コミットする中身だけを見る（�
   assert.ok((blocked.stdout + blocked.stderr).includes("src/repo.ts:2"), blocked.stdout + blocked.stderr);
 });
 
+test("git の pre-commit フック：書き出したときの torus が見つからなければ（プラグインの更新で古い版が消えたなど）、案内を出して止める", () => {
+  const { root } = setupProject();
+  git(root, "init", "-q");
+  assert.equal(runCli(["export", "git-hook", "--project", root]).status, 0);
+  const hook = path.join(root, ".git", "hooks", "pre-commit");
+  const text = fs.readFileSync(hook, "utf8");
+  assert.match(text, /^torus='[^']+\/bin\/torus'$/m);
+  fs.writeFileSync(hook, text.replace(/^torus='[^']+'$/m, "torus='/nonexistent/torus-code/0.0.0/bin/torus'"));
+  write(root, "src/add.ts", CLEAN_CODE);
+  git(root, "add", "src");
+  const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "x"], { cwd: root, encoding: "utf8" });
+  assert.notEqual(r.status, 0, "検査できないまま通さない");
+  assert.ok(r.stderr.includes("見つからないため") && r.stderr.includes("torus export git-hook"), r.stderr);
+});
+
 test("git の pre-commit フック：設定がリポジトリのサブディレクトリにあっても、そこを検査する", () => {
   const repo = tmpDir();
   git(repo, "init", "-q");

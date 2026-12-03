@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { PLUGIN_ROOT, projectPaths, type ProjectPaths } from "../src/core/paths.ts";
 import { initProject, type StyleChoice } from "../src/core/project.ts";
-import type { Compiled } from "../src/core/resolve.ts";
+import { loadCompiled, type Compiled } from "../src/core/resolve.ts";
 
 export const CLI = path.join(PLUGIN_ROOT, "src", "cli.ts");
 export const BIN = path.join(PLUGIN_ROOT, "bin", "torus");
@@ -36,6 +36,13 @@ export function setupProject(choice: Partial<StyleChoice> = {}): TestProject {
     ...choice,
   });
   return { root, paths, compiled };
+}
+
+/** コンパイル済みのルールを1本壊して、ast-grep が設定を読めない（検査そのものが失敗する）状態を作る */
+export function breakCompiledRule(paths: ProjectPaths): void {
+  const ruleDir = path.join(path.dirname(loadCompiled(paths).sgconfig), "rules", "TypeScript");
+  const [rule] = fs.readdirSync(ruleDir);
+  fs.writeFileSync(path.join(ruleDir, rule), 'id: broken\nlanguage: TypeScript\nrule: { regex: "(" }\n');
 }
 
 export function write(root: string, rel: string, content: string): string {
