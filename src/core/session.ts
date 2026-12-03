@@ -3,9 +3,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { writeFileAtomic, type ProjectPaths } from "./paths.ts";
 
+/** 同じ違反でこの回数を超えて止めたら、以後は止めない（blockedCounts と比べる） */
+export const MAX_BLOCKS = 3;
+
 export interface FileState {
   file: string;
-  existedAtStart: boolean;
+  /** 最初に触った時点でファイルがあったか（git でないとき、攻撃役の依頼が新規ファイルを見分けるのに使う。古い版の記録にはない） */
+  existedAtStart?: boolean;
   /** このセッションで最初に触る前の指紋 */
   firstBaseline: string[];
   /** 直前の編集の前の指紋 */
@@ -24,6 +28,10 @@ export interface SessionMeta {
   attackRounds: number;
   /** 攻撃の ID ごとに、実証された未修正の攻撃で止めた回数 */
   attackBlocked: Record<string, number>;
+  /** このセッションがこのプロジェクトに初めて触れたときの HEAD（コミットがなければ null。古い版の記録にはない） */
+  baseHead?: string | null;
+  /** Edit・Write を通さずに入った違反のうち、終了時に知らせたものの指紋（同じ違反で止めるのは1回だけ） */
+  outsideNotified: string[];
   createdAt: string;
 }
 
@@ -72,7 +80,8 @@ export function listFileStates(paths: ProjectPaths, sessionId: string): FileStat
 export function readMeta(paths: ProjectPaths, sessionId: string): SessionMeta {
   const stored = readJson<Partial<SessionMeta>>(path.join(sessionDir(paths, sessionId), "meta.json"));
   // 古い版が書いた meta には policyShown がないので、既定値の上に重ねる
-  return { reviewRequested: false, policyShown: false, attackRequested: false, attackRounds: 0, attackBlocked: {}, createdAt: new Date().toISOString(), ...(stored ?? {}) };
+  const defaults: SessionMeta = { reviewRequested: false, policyShown: false, attackRequested: false, attackRounds: 0, attackBlocked: {}, outsideNotified: [], createdAt: new Date().toISOString() };
+  return { ...defaults, ...(stored ?? {}) };
 }
 
 export function writeMeta(paths: ProjectPaths, sessionId: string, meta: SessionMeta): void {

@@ -533,5 +533,13 @@
   "hook.attackGuard": "[Torus Code] {file} は書き換えられません。登録簿と登録済みの攻撃テストは torus attack のコマンドだけで変えます。直すのは本体のコードです。テストを作り直すときは、ATK- で始まらない名前で下書きを書いて torus attack record --replace <ID> を使ってください。",
   "hook.attackRegistryBroken": "[Torus Code] 攻撃の登録簿（{file}）を読めません。git で元に戻すか、torus attack status で確かめてください。",
   "attack.report.stillDemonstrated": "今回の再実行は判定できませんでした（{reason}。{text}）。実証済みのままにしています。",
-  "attack.report.limits": "隔離には限界があります。OS の段階でのネットワーク遮断はしていません（node の permission は通信を止めず、プロキシの設定は従うクライアントにしか効きません）。登録簿を Bash で書き換えられると手元では守れません（CI で torus attack run を回して確かめてください）。強い隔離が要るならコンテナか CI で回してください。"
+  "attack.report.limits": "隔離には限界があります。OS の段階でのネットワーク遮断はしていません（node の permission は通信を止めず、プロキシの設定は従うクライアントにしか効きません）。登録簿を Bash で書き換えられると手元では守れません（CI で torus attack run を回して確かめてください）。強い隔離が要るならコンテナか CI で回してください。",
+  "export.hook.comment3": "# プラグインを更新して、書き出したときの版が消えた場合など。検査できないまま通さない",
+  "export.hook.missing": "torus-code: 検査に使う $torus が見つからないため、コミットを止めました。プラグインを更新した場合は torus export git-hook をやり直してください",
+  "cli.audit.incomplete": "検査を最後まで実行できなかったため、この件数は不完全です。履歴には記録していません。",
+  "cli.audit.deltaIncomplete": "### 前回からの増減\n検査を最後まで実行できなかったため、比べていません",
+  "hook.stopOutside": [
+    "[Torus Code] Edit・Write を通さずに変わったファイル（Bash・エディタなど）にも、必須原則の違反があります。この作業で入れたものなら直し、そうでなければユーザーに伝えてください：",
+    "{list}"
+  ]
 }

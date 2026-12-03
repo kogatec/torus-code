@@ -92,7 +92,7 @@ function requestAreas(target: AttackStopTarget): AreaCategory[] | null {
   if (files.length === 0) return null;
   const mode = target.compiled.profile.attackMode ?? "auto";
   const inGit = git(target.paths.root, ["rev-parse", "--is-inside-work-tree"]).status === 0;
-  const newFiles = new Set(target.states.filter((s) => !s.existedAtStart).map((s) => s.file));
+  const newFiles = new Set(target.states.filter((s) => s.existedAtStart === false).map((s) => s.file));
   const hits = detectAreas(target.paths.root, inGit ? "HEAD" : null, files, { newFiles });
   const areas = [...new Set(hits.map((h) => h.category))];
   if (mode === "enabled") return areas;

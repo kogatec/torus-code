@@ -29,7 +29,7 @@ function gitLines(root: string, args: string[]): string[] {
 }
 
 /** 最新のセッションで触ったファイル（git でないとき） */
-function latestSession(paths: ProjectPaths): { file: string; existedAtStart: boolean }[] {
+function latestSession(paths: ProjectPaths): { file: string; existedAtStart?: boolean }[] {
   if (!fs.existsSync(paths.sessionsDir)) return [];
   const newest = fs
     .readdirSync(paths.sessionsDir, { withFileTypes: true })
@@ -51,7 +51,7 @@ export function changedFiles(paths: ProjectPaths, ref: string): ChangedFiles {
   } else {
     const states = latestSession(paths);
     candidates = states.map((s) => s.file);
-    newFiles = new Set(states.filter((s) => !s.existedAtStart).map((s) => s.file));
+    newFiles = new Set(states.filter((s) => s.existedAtStart === false).map((s) => s.file));
   }
   const files = [...new Set(candidates)].filter(
     (f) => languageOf(f) && fs.existsSync(path.join(paths.root, f)) && !f.startsWith(".torus/"),

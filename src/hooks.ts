@@ -2,26 +2,27 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { guardAttackFiles } from "./core/attack/guard.ts";
-import { attackStop } from "./core/attack/stop.ts";
 import { check, diffFingerprints, type CheckResult, type Finding } from "./core/checker.ts";
 import { takeFirstRunOffer } from "./core/firstrun.ts";
 import { matchesAny } from "./core/glob.ts";
 import { appendLedger } from "./core/ledger.ts";
 import { EDIT_TOOLS, firstProjectRoot, projectOfEdit, startDirs } from "./core/locate.ts";
 import { t } from "./core/i18n.ts";
+import { currentHead } from "./core/git.ts";
 import { languageOf, projectPaths, relativeToRoot, type ProjectPaths } from "./core/paths.ts";
 import { checkLock } from "./core/project.ts";
 import { renderFileContext, renderFindingsFeedback, renderSessionContext } from "./core/render.ts";
 import { loadCompiled, type Compiled } from "./core/resolve.ts";
 import {
   cleanupOldSessions,
-  listFileStates,
+  MAX_BLOCKS,
   readFileState,
   readMeta,
   writeFileState,
   writeMeta,
   type FileState,
 } from "./core/session.ts";
+import { stopReason } from "./core/stop.ts";
 import { classifyPrompt, renderTaskContext, riskyPrinciples } from "./core/tasks.ts";
 import { cleanupVisited, rememberProject, visitedProjects } from "./core/visited.ts";
 
@@ -29,10 +30,6 @@ export interface HookResult {
   stdout?: string;
   exitCode: number;
 }
-
-/** 同じ違反でこの回数を超えて止めたら、以後は止めない */
-const MAX_BLOCKS = 3;
-const REVIEW_LINE_THRESHOLD = 120;
 
 function additionalContext(hookEventName: string, text: string): string {
   return JSON.stringify({ hookSpecificOutput: { hookEventName, additionalContext: text } });
@@ -187,96 +184,10 @@ function postToolUse(input: any, paths: ProjectPaths, compiled: Compiled, sessio
   return { exitCode: 0 };
 }
 
-/** 終了時に見るプロジェクト1つ分：このセッションで触った（今もある）ファイルの状態 */
-interface StopTarget {
-  paths: ProjectPaths;
-  compiled: Compiled;
-  states: FileState[];
-}
-
-/** 終了時に見るプロジェクト：このセッションが作業したもの（記録）と、今いる場所・始めた場所のもの */
-function stopTargets(dirs: string[], session: string): StopTarget[] {
-  const roots = new Set([...visitedProjects(os.homedir(), session), firstProjectRoot(dirs)]);
-  const targets: StopTarget[] = [];
-  for (const root of roots) {
-    if (root === null) continue;
-    const paths = projectPaths(root);
-    const states = listFileStates(paths, session).filter((s) => fs.existsSync(path.join(paths.root, s.file)));
-    if (states.length === 0) continue;
-    try {
-      targets.push({ paths, compiled: loadCompiled(paths), states });
-    } catch (err) {
-      logHookError(root, "stop", err);
-    }
-  }
-  return targets;
-}
-
-/** この作業で入り、まだ直っていない必須の違反（3回を超えて止めたものは除く） */
-function remainingViolations(target: StopTarget): Finding[] {
-  const { paths, compiled, states } = target;
-  const result = check(paths, compiled, { paths: states.map((s) => s.file) });
-  const remaining: Finding[] = [];
-  for (const s of states) {
-    const mine = result.findings.filter((f) => f.file === s.file);
-    for (const f of diffFingerprints(s.firstBaseline, mine)) {
-      if (f.blocking && (s.blockedCounts[f.fingerprint] ?? 0) <= MAX_BLOCKS) remaining.push(f);
-    }
-  }
-  return remaining;
-}
-
-function changedLinesOf(target: StopTarget): number {
-  return target.states.reduce((sum, s) => sum + s.changedLines, 0);
-}
-
-/** レビューを頼むべきプロジェクトがあれば、頼んだと記録して、依頼の文を返す */
-function reviewRequest(targets: StopTarget[], session: string): string | null {
-  const due = targets.filter((t) => {
-    const mode = t.compiled.profile.review;
-    const big = mode === "always" || (mode === "auto" && changedLinesOf(t) >= REVIEW_LINE_THRESHOLD);
-    return big && !readMeta(t.paths, session).reviewRequested;
-  });
-  if (due.length === 0) return null;
-  for (const t of due) writeMeta(t.paths, session, { ...readMeta(t.paths, session), reviewRequested: true });
-  const changedLines = due.reduce((sum, t) => sum + changedLinesOf(t), 0);
-  const reason = t("hook.reviewRequest", { lines: changedLines });
-  return targets.length > 1 ? `${reason}\n${t("hook.reviewProjects", { list: due.map((x) => x.paths.root).join(t("list.sep")) })}` : reason;
-}
-
-const blockWith = (reason: string): HookResult => ({ stdout: JSON.stringify({ decision: "block", reason }), exitCode: 0 });
-
-/**
- * stopHookActive：Stop フックで止めたあとの続き。必須違反・依頼は出し直さないが、
- * 実証された未修正の攻撃だけは（上限の範囲で）止める
- */
+/** stopHookActive：Stop フックで止めたあとの続き。必須違反・依頼は出し直さないが、実証された未修正の攻撃だけは止める */
 function stop(stopHookActive: boolean, dirs: string[], session: string): HookResult {
-  const targets = stopTargets(dirs, session);
-  if (targets.length === 0) return { exitCode: 0 };
-  if (stopHookActive) {
-    const unfixed = attackStop(targets, session, true).unfixed;
-    return unfixed ? blockWith(unfixed) : { exitCode: 0 };
-  }
-
-  // 複数のプロジェクトで作業したときは、どのプロジェクトのファイルか分かるように絶対パスで示す
-  const shown = (t: StopTarget, file: string) => (targets.length > 1 ? path.join(t.paths.root, file) : file);
-  const lines = targets.flatMap((t) =>
-    remainingViolations(t).map((f) => `- ${shown(t, f.file)}:L${f.line} [${f.principle}] ${f.message}`),
-  );
-  if (lines.length > 0) {
-    const reason = t("hook.stopViolations", { list: lines.join("\n") });
-    return { stdout: JSON.stringify({ decision: "block", reason }), exitCode: 0 };
-  }
-
-  const attack = attackStop(targets, session);
-  if (attack.unfixed) return blockWith(attack.unfixed);
-  const review = reviewRequest(targets, session);
-  const requests = [attack.request, review].filter((r): r is string => r !== null);
-  if (requests.length > 0) return blockWith(requests.join("\n\n"));
-  for (const t of targets) {
-    appendLedger(t.paths, { event: "stop", session, files: t.states.map((s) => s.file), changedLines: changedLinesOf(t) });
-  }
-  return { exitCode: 0 };
+  const reason = stopReason(dirs, session, (root, err) => logHookError(root, "stop", err), stopHookActive);
+  return reason ? { stdout: JSON.stringify({ decision: "block", reason }), exitCode: 0 } : { exitCode: 0 };
 }
 
 /** 方針（L0）に、設定の注意と lock.json の問題を添えた文章 */
@@ -294,7 +205,9 @@ function policyText(paths: ProjectPaths, compiled: Compiled): string {
 function claimPolicy(paths: ProjectPaths, session: string, force: boolean): boolean {
   const meta = readMeta(paths, session);
   if (meta.policyShown && !force) return false;
-  writeMeta(paths, session, { ...meta, policyShown: true });
+  // 初めて触れたときの HEAD を残す（終了時に、作業中にコミットしたファイルも見るため）
+  const baseHead = meta.baseHead === undefined ? currentHead(paths.root) : meta.baseHead;
+  writeMeta(paths, session, { ...meta, policyShown: true, baseHead });
   rememberProject(os.homedir(), session, paths.root);
   return true;
 }

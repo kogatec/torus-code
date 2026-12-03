@@ -5,7 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { readLedger } from "../src/core/ledger.ts";
 import { parseProfile, writeProfile } from "../src/core/profile.ts";
-import { CLEAN_CODE, CLI, runCli, runHookProc, setupProject, SQL_VIOLATION, tmpDir, write, type RunResult } from "./helpers.ts";
+import { breakCompiledRule, CLEAN_CODE, CLI, git, runCli, runHookProc, setupProject, SQL_VIOLATION, tmpDir, write, type RunResult } from "./helpers.ts";
 
 function json(r: RunResult): any {
   return r.stdout.trim() ? JSON.parse(r.stdout) : null;
@@ -424,6 +424,86 @@ test("終了時の検査：同じセッションで2つのプロジェクトを�
   for (const root of projects) {
     assert.ok(stop.reason.includes(`- ${path.join(root, "src/repo.ts")}:L2 [SEC-INJ-002]`), stop.reason);
   }
+});
+
+test("終了時の検査：Edit・Write を通さずに（Bash などで）変わったファイルの、HEAD から変えた行の必須の違反でも止める", () => {
+  const { root } = setupProject();
+  git(root, "init", "-q");
+  write(root, "src/old.ts", SQL_VIOLATION); // 前からある違反（コミット済み）
+  git(root, "add", "-A");
+  git(root, "commit", "-q", "-m", "first");
+  // 作業を始める前から作業ツリーにあった下書き（このセッションでは触れていない）
+  const draft = write(root, "src/draft.ts", SQL_VIOLATION);
+  const anHourAgo = new Date(Date.now() - 60 * 60 * 1000);
+  fs.utimesSync(draft, anHourAgo, anHourAgo);
+  runHookProc("user-prompt-submit", { session_id: "o1", cwd: root, prompt: "こんにちは" }, root);
+
+  writeFile(root, "o1", "src/edited.ts", SQL_VIOLATION); // Edit・Write で書いた
+  write(root, "src/via_bash.ts", SQL_VIOLATION); // Bash で書いた（フックを通らない）
+  fs.appendFileSync(path.join(root, "src/old.ts"), "export const x = 1;\n"); // 既存の違反の行は変えていない
+
+  const out = json(runHookProc("stop", { session_id: "o1", cwd: root }, root));
+  assert.equal(out?.decision, "block");
+  const [edited, outside] = out.reason.split("\n\n");
+  assert.ok(edited.includes("- src/edited.ts:L2 [SEC-INJ-002]"), out.reason);
+  assert.ok(outside.startsWith("[Torus Code] Edit・Write を通さずに変わったファイル"), out.reason);
+  assert.ok(outside.includes("- src/via_bash.ts:L2 [SEC-INJ-002]"), out.reason);
+  assert.ok(!outside.includes("src/edited.ts"), "Edit・Write で書いたものは二重に出さない");
+  assert.ok(!out.reason.includes("src/draft.ts"), "作業の前から変わっていたファイルは見ない");
+  assert.ok(!out.reason.includes("src/old.ts"), "HEAD から変えていない行の違反は見ない");
+});
+
+test("終了時の検査：検査そのものが失敗したときは止めないが、黙って見逃さずに hook-errors.log に残す", () => {
+  const { root, paths } = setupProject();
+  git(root, "init", "-q");
+  git(root, "add", "-A");
+  git(root, "commit", "-q", "-m", "first");
+  runHookProc("user-prompt-submit", { session_id: "o3", cwd: root, prompt: "こんにちは" }, root);
+  write(root, "src/via_bash.ts", SQL_VIOLATION);
+  breakCompiledRule(paths);
+  assert.equal(runHookProc("stop", { session_id: "o3", cwd: root }, root).stdout, "");
+  const log = fs.readFileSync(path.join(root, ".torus", "cache", "hook-errors.log"), "utf8");
+  assert.ok(log.includes("\tstop\t") && log.includes("ast-grep が失敗しました"), log);
+});
+
+/** git で最初のコミットを済ませ、セッション s がそのプロジェクトに初めて触れた状態にする */
+function startedInGitProject(session: string, choice: Parameters<typeof setupProject>[0] = {}): string {
+  const { root } = setupProject(choice);
+  git(root, "init", "-q");
+  git(root, "add", "-A");
+  git(root, "commit", "-q", "-m", "first");
+  runHookProc("user-prompt-submit", { session_id: session, cwd: root, prompt: "こんにちは" }, root);
+  return root;
+}
+
+test("終了時の検査：Edit・Write を通さずに入った違反で止めるのは1回だけ（エディタで入れたものでも、毎回の終了では止めない）", () => {
+  const root = startedInGitProject("o4");
+  write(root, "src/via_bash.ts", SQL_VIOLATION);
+  assert.equal(json(runHookProc("stop", { session_id: "o4", cwd: root }, root))?.decision, "block");
+  assert.equal(runHookProc("stop", { session_id: "o4", cwd: root }, root).stdout, "", "次のターンの終了では止めない");
+});
+
+test("終了時の検査：作業中に Bash でコミットまで済ませたファイルも見る", () => {
+  const root = startedInGitProject("o5");
+  write(root, "src/via_bash.ts", SQL_VIOLATION);
+  git(root, "add", "src/via_bash.ts");
+  git(root, "commit", "-q", "-m", "Bash でコミット");
+  const out = json(runHookProc("stop", { session_id: "o5", cwd: root }, root));
+  assert.equal(out?.decision, "block");
+  assert.ok(out.reason.includes("- src/via_bash.ts:L2 [SEC-INJ-002]"), out.reason);
+});
+
+test("終了時の検査：Edit・Write での変更がなければ、review: always でもレビューを頼まない", () => {
+  const root = startedInGitProject("o6", { review: "always" });
+  write(root, "src/via_bash.ts", CLEAN_CODE);
+  assert.equal(runHookProc("stop", { session_id: "o6", cwd: root }, root).stdout, "");
+});
+
+test("終了時の検査：git の外では、Edit・Write を通さずに変わったファイルは見ない", () => {
+  const { root } = setupProject();
+  runHookProc("user-prompt-submit", { session_id: "o2", cwd: root, prompt: "こんにちは" }, root);
+  write(root, "src/via_bash.ts", SQL_VIOLATION);
+  assert.equal(runHookProc("stop", { session_id: "o2", cwd: root }, root).stdout, "");
 });
 
 test("標準入力が JSON でなくても、0 で終わる", () => {

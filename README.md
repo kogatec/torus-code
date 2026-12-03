@@ -46,7 +46,7 @@ Once configured, the following happens automatically:
 | L0 | At session start (and after context compaction), and the first time a session works in the project after moving there from another folder | Provides the mandatory principles, the prioritized principles, how conflicts are resolved, and the workflow |
 | L1 | When you send a request / when a file is first written | Provides steps for the kind of request (bug fix, refactor, new project, feature, tests) and the review points that cannot be checked mechanically for that file. Warns about requests that would likely violate a mandatory principle |
 | L2 | Right after a file is written | Static checks. Reports only the violations **introduced by that edit**. Mandatory violations block progress until fixed (up to 3 times for the same violation) |
-| L3 | When the work ends | Blocks if mandatory violations introduced in this work remain. If 120 or more lines changed, asks the reviewer agent (`torus-reviewer`) for one review |
+| L3 | When the work ends | Blocks if mandatory violations introduced in this work remain (in a git repository, this includes files changed outside the Edit and Write tools during the session, for example by Bash). If 120 or more lines changed, asks the reviewer agent (`torus-reviewer`) for one review |
 | L4 | Any time | `torus audit`, `torus check --changed`, and a git pre-commit hook that checks only what you are about to commit |
 
 The plugin also includes MCP tools (`torus_principles`, `torus_check`, `torus_explain`, `torus_record_decision`, `torus_styles`) and a workflow skill (`torus-apply`).

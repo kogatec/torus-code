@@ -533,5 +533,13 @@
   "hook.attackGuard": "[Torus Code] {file} cannot be modified. The registry and registered attack tests are changed only through torus attack commands. Fix the product code instead. To rebuild a test, write a draft whose name does not start with ATK- and use torus attack record --replace <ID>.",
   "hook.attackRegistryBroken": "[Torus Code] The attack registry ({file}) cannot be read. Restore it with git, or check it with torus attack status.",
   "attack.report.stillDemonstrated": "This re-run could not be judged ({reason}. {text}). It stays demonstrated.",
-  "attack.report.limits": "Isolation has limits. Network access is not blocked at the OS level (node's permission model does not stop it, and the proxy settings only affect clients that honor them). If the registry is rewritten through Bash, it cannot be protected locally (confirm with torus attack run in CI). For strong isolation, run in a container or CI."
+  "attack.report.limits": "Isolation has limits. Network access is not blocked at the OS level (node's permission model does not stop it, and the proxy settings only affect clients that honor them). If the registry is rewritten through Bash, it cannot be protected locally (confirm with torus attack run in CI). For strong isolation, run in a container or CI.",
+  "export.hook.comment3": "# For example when a plugin update removed the version that was current at export time. Never let a commit through unchecked",
+  "export.hook.missing": "torus-code: $torus, which is needed for the check, was not found, so the commit was stopped. If you updated the plugin, run torus export git-hook again",
+  "cli.audit.incomplete": "The check could not run to the end, so this count is incomplete. It was not recorded in the history.",
+  "cli.audit.deltaIncomplete": "### Change since the previous audit\nThe check could not run to the end, so no comparison was made",
+  "hook.stopOutside": [
+    "[Torus Code] Files changed without going through Edit or Write (Bash, an editor, and so on) also contain mandatory-principle violations. If this work introduced them, fix them; otherwise tell the user:",
+    "{list}"
+  ]
 }
