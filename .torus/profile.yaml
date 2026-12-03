@@ -15,7 +15,9 @@ secondary:
     weight: 0.5
 phase: production
 review: auto
+lang: ja
 overrides:
   disable: []
   paths: {}
-exclude_paths: []
+exclude_paths:
+  - "test/fixtures/**"

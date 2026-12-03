@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { readLedger } from "../src/core/ledger.ts";
 import { parseProfile, writeProfile } from "../src/core/profile.ts";
-import { CLEAN_CODE, runCli, runHookProc, setupProject, SQL_VIOLATION, tmpDir, write, type RunResult } from "./helpers.ts";
+import { CLEAN_CODE, CLI, runCli, runHookProc, setupProject, SQL_VIOLATION, tmpDir, write, type RunResult } from "./helpers.ts";
 
 function json(r: RunResult): any {
   return r.stdout.trim() ? JSON.parse(r.stdout) : null;
@@ -431,4 +432,17 @@ test("標準入力が JSON でなくても、0 で終わる", () => {
   assert.equal(r.status, 0);
   assert.equal(r.stdout, "");
   assert.equal(runCli(["hook", "unknown-event"], { input: "{}", env: { CLAUDE_PROJECT_DIR: root } }).status, 0);
+});
+
+test("作業フォルダが消えた状態でも、フックは終了コード 0 で終わる（言語の決定で失敗しない）", () => {
+  const base = tmpDir();
+  for (const event of ["pre-tool-use", "session-start"]) {
+    const r = spawnSync("sh", ["-c", `mkdir gone && cd gone && rmdir ../gone && echo '{}' | "$NODE" "$CLI" hook ${event}`], {
+      cwd: base,
+      encoding: "utf8",
+      env: { ...process.env, NODE: process.execPath, CLI, CLAUDE_PROJECT_DIR: "" },
+    });
+    assert.equal(r.status, 0, `${event}: ${r.stderr}`);
+    fs.rmSync(path.join(base, "gone"), { recursive: true, force: true });
+  }
 });

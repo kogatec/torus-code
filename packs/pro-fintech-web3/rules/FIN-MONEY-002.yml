@@ -1,0 +1,72 @@
+id: fin-money-002-ts-parsefloat
+language: TypeScript
+severity: error
+message: 金額を parseFloat・Number・単項 + で数値にしています（浮動小数点の誤差が出ます）
+note: 金額は整数の最小単位（cents・lamports・wei）の BigInt か、Decimal ライブラリで持ってください。文字列の金額は、小数点で分けて整数にするか Decimal に渡してください。
+metadata: { principle: FIN-MONEY-002 }
+utils:
+  # 語の区切り（camelCase・snake_case・大文字）で amount・price などの語を持つ名前。loadBalancer・scrollAmount などは除く
+  money-name:
+    regex: '(^|[^A-Za-z])(amount|price|balance|subtotal|lamports|payment|payout)s?([^a-z]|$)|(^|[^A-Za-z]|[a-z0-9])(Amount|Price|Balance|Subtotal|Lamports|Payment|Payout)s?([^a-z]|$)|(^|[^A-Za-z])(AMOUNT|PRICE|BALANCE|SUBTOTAL|LAMPORTS|PAYMENT|PAYOUT)S?([^A-Za-z]|$)'
+    not:
+      regex: '(?i)(load_?balanc|(scroll|zoom|scale|offset|swipe|drag|pan|rotat\w*|opacity|blur|animation|transition|font)_?amount)'
+  money-operand:
+    any:
+      - kind: identifier
+      - kind: member_expression
+      - kind: subscript_expression
+    matches: money-name
+rule:
+  any:
+    - kind: call_expression
+      all:
+        - has: { field: function, regex: '^(Number\.)?parseFloat$|^Number$' }
+        - has: { field: arguments, kind: arguments, has: { matches: money-operand } }
+    - kind: unary_expression
+      all:
+        - has: { field: operator, regex: '^\+$' }
+        - has: { field: argument, matches: money-operand }
+---
+id: fin-money-002-ts-tofixed
+language: TypeScript
+severity: warning
+message: 金額を toFixed で丸めています（浮動小数点の誤差が出ます）
+note: "計算のための丸めなら、整数の最小単位か Decimal を使ってください。画面に出す文字列にするだけなら、torus-allow FIN-MONEY-002: 理由 で例外にできます。"
+metadata: { principle: FIN-MONEY-002 }
+utils:
+  money-name:
+    regex: '(^|[^A-Za-z])(amount|price|balance|subtotal|lamports|payment|payout)s?([^a-z]|$)|(^|[^A-Za-z]|[a-z0-9])(Amount|Price|Balance|Subtotal|Lamports|Payment|Payout)s?([^a-z]|$)|(^|[^A-Za-z])(AMOUNT|PRICE|BALANCE|SUBTOTAL|LAMPORTS|PAYMENT|PAYOUT)S?([^A-Za-z]|$)'
+    not:
+      regex: '(?i)(load_?balanc|(scroll|zoom|scale|offset|swipe|drag|pan|rotat\w*|opacity|blur|animation|transition|font)_?amount)'
+rule:
+  kind: call_expression
+  has:
+    field: function
+    kind: member_expression
+    regex: '\.toFixed$'
+    has: { field: object, matches: money-name }
+---
+id: fin-money-002-py-float
+language: Python
+severity: error
+message: 金額を float にしています（浮動小数点の誤差が出ます）
+note: decimal.Decimal か、整数の最小単位（cents・lamports・wei）で持ってください。文字列からは Decimal("12.34") で作ります。
+metadata: { principle: FIN-MONEY-002 }
+utils:
+  money-name:
+    regex: '(^|[^A-Za-z])(amount|price|balance|subtotal|lamports|payment|payout)s?([^a-z]|$)|(^|[^A-Za-z]|[a-z0-9])(Amount|Price|Balance|Subtotal|Lamports|Payment|Payout)s?([^a-z]|$)|(^|[^A-Za-z])(AMOUNT|PRICE|BALANCE|SUBTOTAL|LAMPORTS|PAYMENT|PAYOUT)S?([^A-Za-z]|$)'
+    not:
+      regex: '(?i)(load_?balanc|(scroll|zoom|scale|offset|swipe|drag|pan|rotat\w*|opacity|blur|animation|transition|font)_?amount)'
+rule:
+  kind: call
+  all:
+    - has: { field: function, regex: '^float$' }
+    - has:
+        field: arguments
+        kind: argument_list
+        has:
+          any:
+            - kind: identifier
+            - kind: attribute
+            - kind: subscript
+          matches: money-name

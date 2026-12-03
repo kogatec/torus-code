@@ -1,0 +1,26 @@
+id: W3-RETRY-003
+version: 0.1.0
+title: トランザクションの送信が失敗したら、状態を確かめてから再送する
+summary: 送信が失敗しても、署名・nonce・ブロックハッシュの状態を確かめずに同じ内容を再送しない
+level: mandatory
+styles: { fintech_web3: 1.0 }
+applies_when:
+  languages: [typescript, javascript, python]
+  layers: [external_call]
+not_when: []
+rationale: >
+  RPC の失敗は「送れなかった」とは限らない。応答だけが届かず、トランザクションは実行済みのことがある。
+  確かめずに再送すると、二重送金になる。
+checks:
+  static: [w3-retry-003-ts-resend-in-catch, w3-retry-003-ts-resend-in-promise-catch, w3-retry-003-ts-retry-loop, w3-retry-003-py-resend-in-catch, w3-retry-003-py-retry-loop]
+  review: >
+    再送の前に、署名（txid）の状態か nonce を確かめているか。ブロックハッシュの期限切れを待ってから再送しているか。
+    検査は、catch・.catch()・再試行のループ（attempt・retry などの語を含むもの）の中で、確認が再送より前にない形を見つける
+  tests: 送信の応答が失われても、トランザクションが1回しか実行されないことを確かめる
+example:
+  bad: "try { await conn.sendRawTransaction(raw) } catch { await conn.sendRawTransaction(raw) }"
+  good: "catch { const st = await conn.getSignatureStatus(sig); if (!st.value) await conn.sendRawTransaction(raw) }"
+tensions: []
+evidence: { standards: [], repos: [] }
+confidence: null
+validation: 未評価

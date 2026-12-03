@@ -1,12 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { CheckResult, Finding } from "./checker.ts";
+import { t } from "./i18n.ts";
 import { listPacks, type Level, type Pack, type Principle } from "./packs.ts";
 import { BUNDLED_PACKS_DIR, languageOf, type ProjectPaths } from "./paths.ts";
 import type { ActivePrinciple, Compiled } from "./resolve.ts";
 
 export function levelLabel(level: Level): string {
-  return { mandatory: "必須", default: "既定", advisory: "推奨" }[level];
+  return t(`label.level.${level}`);
 }
 
 const LAYER_PATTERNS: [string, RegExp][] = [
@@ -25,61 +26,66 @@ export function guessLayers(relFile: string): string[] {
   return LAYER_PATTERNS.filter(([, re]) => re.test(p)).map(([layer]) => layer);
 }
 
-const AXES: Record<string, { name: string; more: string; less: string }> = {
-  abstraction: { name: "抽象化の量", more: "増やす", less: "減らす" },
-  verbosity: { name: "記述量", more: "多く", less: "少なく" },
-  simplicity: { name: "単純さ", more: "多く", less: "少なく" },
-};
+const KNOWN_AXES = new Set(["abstraction", "verbosity", "simplicity"]);
 
 function axisName(axis: string): string {
-  return AXES[axis]?.name ?? axis;
+  return KNOWN_AXES.has(axis) ? t(`label.axis.${axis}.name`) : axis;
 }
 
 function directionLabel(axis: string, dir: "more" | "less"): string {
-  return AXES[axis]?.[dir] ?? (dir === "more" ? "多く" : "少なく");
+  return t(KNOWN_AXES.has(axis) ? `label.axis.${axis}.${dir}` : `label.direction.${dir}`);
 }
-
-const PHASE_LABEL = { production: "本番（production）", prototype: "試作（prototype）" };
 
 export function renderSessionContext(compiled: Compiled): string {
   const primary = compiled.packs.find((p) => p.role === "primary");
   const secondary = compiled.packs.filter((p) => p.role === "secondary");
-  const secondaryText = secondary.length ? secondary.map((p) => `${p.name}（重み ${p.weight}）`).join("、") : "なし";
+  const secondaryText = secondary.length
+    ? secondary.map((p) => t("ctx.session.secondaryItem", { name: p.name, weight: p.weight })).join(t("list.sep"))
+    : t("label.none");
   const lines: string[] = [
-    "# Torus Code：このプロジェクトの設計方針",
-    `主スタイル：${primary?.name ?? compiled.profile.primary} ／ 副スタイル：${secondaryText} ／ 段階：${PHASE_LABEL[compiled.profile.phase]}`,
+    t("ctx.session.title"),
+    t("ctx.session.styles", {
+      primary: primary?.name ?? compiled.profile.primary,
+      secondary: secondaryText,
+      phase: t(`label.phase.${compiled.profile.phase}`),
+    }),
     "",
   ];
   const mandatory = compiled.principles.filter((p) => p.level === "mandatory");
   const others = compiled.principles.filter((p) => p.level !== "mandatory");
   if (mandatory.length) {
-    lines.push("## 必須（どのスタイルでも外せない）");
+    lines.push(t("ctx.session.mandatoryTitle"));
     for (const p of mandatory) lines.push(`- [${p.id}] ${p.summary}`);
-    lines.push("依頼がこれらに反する場合は、実装せずに理由と安全な代替案を示し、ユーザーの判断を仰ぐ。", "");
+    lines.push(t("ctx.session.mandatoryNote"), "");
   }
   if (others.length) {
-    lines.push("## 優先して守る原則（上ほど優先）");
+    lines.push(t("ctx.session.othersTitle"));
     for (const p of others.slice(0, 12)) lines.push(`- [${p.id}] ${p.summary}`);
     if (others.length > 12) {
-      lines.push(`- ほか ${others.length - 12} 件（torus_principles ツールか \`torus principles\` で確認）`);
+      lines.push(t("ctx.session.more", { count: others.length - 12 }));
     }
     lines.push("");
   }
   if (compiled.axes.length) {
-    lines.push("## 原則がぶつかったとき");
+    lines.push(t("ctx.session.axesTitle"));
     for (const a of compiled.axes) {
       lines.push(
-        `- ${axisName(a.axis)}：「${directionLabel(a.axis, a.preferred)}」を優先（${a.winners.join(", ")}）。${a.yielding.join(", ")} は、それと矛盾しない範囲で適用`,
+        t("ctx.session.axisLine", {
+          axis: axisName(a.axis),
+          direction: directionLabel(a.axis, a.preferred),
+          winners: a.winners.join(", "),
+          yielding: a.yielding.join(", "),
+        }),
       );
     }
     lines.push("");
   }
   lines.push(
-    "## 進め方",
-    "- ファイルを書くたびに自動で検査される。[必須] の違反は直すまで先に進めない",
-    "- 例外が本当に必要な箇所だけ、その行か直前の行に `torus-allow <ID>: 理由` を書き、ユーザーに伝える",
-    "- 設計上の判断（原則の衝突・構造の変更）は .torus/decisions.md に1行で記録する",
-    "- 作業の最後に「適用した原則／検査の結果／未解決」を短く報告する",
+    t("ctx.session.workflowTitle"),
+    t("ctx.session.autoCheck"),
+    t("ctx.session.allow"),
+    t("ctx.session.decisions"),
+    t("ctx.session.report"),
   );
   return lines.join("\n");
 }
@@ -110,7 +116,7 @@ export function renderFileContext(compiled: Compiled, relFile: string): string |
     .slice(0, 5);
   if (picked.length === 0) return null;
   return [
-    `[Torus Code] ${relFile} を書くときに確かめること（機械では検査できない部分）：`,
+    t("ctx.file.title", { file: relFile }),
     ...picked.map((p) => `- [${p.id}] ${oneLine(p.checks.review!, 160)}`),
   ].join("\n");
 }
@@ -122,14 +128,14 @@ export function reviewPointsFor(compiled: Compiled, relFile: string): string {
   const mandatory = applicablePrinciples(compiled, relFile, false).filter(
     (p) => p.level === "mandatory" && p.checks.review,
   );
-  if (mandatory.length === 0) return "確かめる観点はありません";
-  return ["必須原則の確認観点：", ...mandatory.map((p) => `- [${p.id}] ${oneLine(p.checks.review!, 160)}`)].join("\n");
+  if (mandatory.length === 0) return t("ctx.review.noPoints");
+  return [t("ctx.review.mandatoryTitle"), ...mandatory.map((p) => `- [${p.id}] ${oneLine(p.checks.review!, 160)}`)].join("\n");
 }
 
 const SEVERITY_RANK: Record<string, number> = { error: 0, warning: 1, info: 2, hint: 3 };
 
 function findingLine(f: Finding, withSnippet: boolean): string {
-  return `- L${f.line} [${f.principle}] ${f.message}${withSnippet ? `（${f.snippet}）` : ""}`;
+  return `- L${f.line} [${f.principle}] ${f.message}${withSnippet ? t("ctx.finding.snippet", { snippet: f.snippet }) : ""}`;
 }
 
 export function renderFindingsFeedback(
@@ -144,14 +150,12 @@ export function renderFindingsFeedback(
   let blockingText: string | null = null;
   if (blocking.length) {
     const ids = [...new Set(blocking.map((f) => f.principle))];
-    const lines = [`[Torus Code] ${file} に必須原則の違反が入りました。直してから先に進んでください。`];
+    const lines = [t("ctx.feedback.blockingTitle", { file })];
     for (const f of blocking) {
       lines.push(findingLine(f, true));
       if (f.note) lines.push(`  → ${f.note}`);
     }
-    lines.push(
-      `本当に例外が必要なら、その行に \`torus-allow ${ids.length === 1 ? ids[0] : "<原則ID>"}: 理由\` を書き、ユーザーに説明してください。`,
-    );
+    lines.push(t("ctx.feedback.allowHint", { id: ids.length === 1 ? ids[0] : t("ctx.feedback.idPlaceholder") }));
     blockingText = lines.join("\n");
   }
 
@@ -159,13 +163,13 @@ export function renderFindingsFeedback(
   if (rest.length) {
     const high = rest.filter((f) => f.severity === "error" || f.severity === "warning");
     const low = rest.filter((f) => f.severity !== "error" && f.severity !== "warning");
-    const lines = [`[Torus Code] ${file} の検査結果（止めはしませんが、直せるなら直してください）：`];
+    const lines = [t("ctx.feedback.advisoryTitle", { file })];
     for (const f of high) {
       lines.push(findingLine(f, false));
       if (f.note) lines.push(`  → ${f.note}`);
     }
     for (const f of low.slice(0, 5)) lines.push(findingLine(f, false));
-    if (low.length > 5) lines.push(`- ほか ${low.length - 5} 件`);
+    if (low.length > 5) lines.push(t("ctx.feedback.more", { count: low.length - 5 }));
     advisoryText = lines.join("\n");
   }
   return { blocking: blockingText, advisory: advisoryText };
@@ -178,10 +182,10 @@ export function renderCheckReport(result: CheckResult): string {
     // 検査が途中で止まったときは「指摘はありません」と言わない（読んだ人や AI が、問題なしと受け取るため）
     lines.push(
       result.errors.length > 0
-        ? "検査を最後まで実行できなかったため、指摘がないとは言えません"
-        : `指摘はありません（${result.filesScanned} ファイル）`,
+        ? t("check.report.incomplete")
+        : t("check.report.none", { files: result.filesScanned }),
     );
-    if (result.waived.length) lines.push(`例外 ${result.waived.length}`);
+    if (result.waived.length) lines.push(t("check.report.waived", { count: result.waived.length }));
   } else {
     const byFile = new Map<string, Finding[]>();
     for (const f of result.findings) {
@@ -191,42 +195,49 @@ export function renderCheckReport(result: CheckResult): string {
     }
     for (const file of [...byFile.keys()].sort()) {
       for (const f of byFile.get(file)!.sort((a, b) => a.line - b.line || a.column - b.column)) {
-        lines.push(`${f.file}:${f.line}:${f.column} ${f.severity}${f.blocking ? " 必須" : ""} [${f.principle}] ${f.message}`);
+        lines.push(`${f.file}:${f.line}:${f.column} ${f.severity}${f.blocking ? ` ${t("label.mandatoryTag")}` : ""} [${f.principle}] ${f.message}`);
       }
     }
     const count = (pred: (f: Finding) => boolean) => result.findings.filter(pred).length;
     lines.push(
       "",
-      `必須の違反 ${count((f) => f.blocking)} ／ error ${count((f) => f.severity === "error")} ／ warning ${count((f) => f.severity === "warning")} ／ info ${count((f) => f.severity === "info" || f.severity === "hint")} ／ 例外 ${result.waived.length} ／ 理由のない例外 ${result.invalidAllows.length}`,
+      t("check.report.summary", {
+        blocking: count((f) => f.blocking),
+        error: count((f) => f.severity === "error"),
+        warning: count((f) => f.severity === "warning"),
+        info: count((f) => f.severity === "info" || f.severity === "hint"),
+        waived: result.waived.length,
+        invalid: result.invalidAllows.length,
+      }),
     );
   }
-  for (const n of result.notes) lines.push(`注意：${n}`);
-  for (const e of result.errors) lines.push(`注意：${e}`);
+  for (const n of result.notes) lines.push(t("label.note", { text: n }));
+  for (const e of result.errors) lines.push(t("label.note", { text: e }));
   return lines.join("\n");
 }
 
 export function renderExplain(p: Principle & { pack?: string; packName?: string }): string {
   const lines: string[] = [`## [${p.id}] ${p.title}`, ""];
-  const meta = [`レベル：${levelLabel(p.level)}`];
-  if (p.pack) meta.push(`パック：${p.packName ?? p.pack}（${p.pack}）`);
-  lines.push(meta.join(" ／ "), "", p.summary, "");
-  if (p.rationale) lines.push("### 理由", p.rationale, "");
+  const meta = [t("explain.level", { level: levelLabel(p.level) })];
+  if (p.pack) meta.push(t("explain.pack", { name: p.packName ?? p.pack, id: p.pack }));
+  lines.push(meta.join(t("explain.metaSep")), "", p.summary, "");
+  if (p.rationale) lines.push(t("explain.rationale"), p.rationale, "");
   if (p.not_when && p.not_when.length) {
-    lines.push("### 当てはまらない場合", ...p.not_when.map((s) => `- ${s}`), "");
+    lines.push(t("explain.notWhen"), ...p.not_when.map((s) => `- ${s}`), "");
   }
   const checks: string[] = [];
-  if (p.checks.static && p.checks.static.length) checks.push(`- 静的検査：${p.checks.static.join(", ")}`);
-  if (p.checks.review) checks.push(`- レビューの観点：${p.checks.review}`);
-  if (p.checks.tests) checks.push(`- テスト：${p.checks.tests}`);
-  for (const e of p.checks.external ?? []) checks.push(`- 外部ツール：${e.engine}（${e.rule}）`);
-  if (checks.length) lines.push("### 検査", ...checks, "");
+  if (p.checks.static && p.checks.static.length) checks.push(t("explain.static", { list: p.checks.static.join(", ") }));
+  if (p.checks.review) checks.push(t("explain.review", { text: p.checks.review }));
+  if (p.checks.tests) checks.push(t("explain.tests", { text: p.checks.tests }));
+  for (const e of p.checks.external ?? []) checks.push(t("explain.external", { engine: e.engine, rule: e.rule }));
+  if (checks.length) lines.push(t("explain.checks"), ...checks, "");
   if (p.example) {
-    lines.push("### 例", "悪い例：", "```", String(p.example.bad).trim(), "```", "良い例：", "```", String(p.example.good).trim(), "```", "");
+    lines.push(t("explain.example"), t("explain.bad"), "```", String(p.example.bad).trim(), "```", t("explain.good"), "```", String(p.example.good).trim(), "```", "");
   }
   if (p.tensions && p.tensions.length) {
     lines.push(
-      "### 衝突しやすい軸",
-      ...p.tensions.map((t) => `- ${axisName(t.axis)}：${directionLabel(t.axis, t.direction)}`),
+      t("explain.tensions"),
+      ...p.tensions.map((x) => t("explain.tensionItem", { axis: axisName(x.axis), direction: directionLabel(x.axis, x.direction) })),
       "",
     );
   }
@@ -237,14 +248,14 @@ export function renderStyles(packs: Pack[]): string {
   return packs
     .map((pack) => {
       const mandatory = pack.principles.filter((p) => p.level === "mandatory").length;
-      const lines = [`### ${pack.name}（${pack.id}）`, pack.description, ""];
-      lines.push(`重視する価値：${pack.values.join("、")}`);
-      if (pack.suited_for.length) lines.push("向いているプロジェクト：", ...pack.suited_for.map((s) => `- ${s}`));
-      if (pack.tradeoffs.length) lines.push("トレードオフ：", ...pack.tradeoffs.map((s) => `- ${s}`));
-      lines.push(`原則の数：${pack.principles.length}（うち必須 ${mandatory}）`);
+      const lines = [t("styles.heading", { name: pack.name, id: pack.id }) + (pack.tier === "pro" ? t("styles.teamMark") : ""), pack.description, ""];
+      lines.push(t("styles.values", { list: pack.values.join(t("list.sep")) }));
+      if (pack.suited_for.length) lines.push(t("styles.suitedFor"), ...pack.suited_for.map((s) => `- ${s}`));
+      if (pack.tradeoffs.length) lines.push(t("styles.tradeoffs"), ...pack.tradeoffs.map((s) => `- ${s}`));
+      lines.push(t("styles.count", { count: pack.principles.length, mandatory }));
       const verification = Object.entries(pack.verification ?? {});
       if (verification.length) {
-        lines.push("検証の状況：", ...verification.map(([k, v]) => `- ${k}：${String(v)}`));
+        lines.push(t("styles.verification"), ...verification.map(([k, v]) => `- ${k}：${String(v)}`));
       }
       return lines.join("\n");
     })

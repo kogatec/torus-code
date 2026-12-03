@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
+import { currentLang, t } from "./i18n.ts";
 import { hashPackDir, loadPack, type Pack, type Principle, type Severity } from "./packs.ts";
 import { readProfile, type Profile } from "./profile.ts";
 import { writeFileAtomic, type Language, type ProjectPaths } from "./paths.ts";
@@ -90,22 +91,31 @@ function vendoredPackDirs(paths: ProjectPaths): string[] {
     .sort();
 }
 
-export function inputsHash(paths: ProjectPaths): string {
+/** 言語を含まない入力のハッシュ */
+function baseHash(paths: ProjectPaths): string {
   const h = crypto.createHash("sha256").update(COMPILER_VERSION).update("\0");
   h.update(fs.existsSync(paths.profile) ? fs.readFileSync(paths.profile) : "").update("\0");
   for (const dir of vendoredPackDirs(paths)) h.update(path.basename(dir)).update(hashPackDir(dir));
   return h.digest("hex").slice(0, 16);
 }
 
+/**
+ * コンパイル結果と ast-grep の設定（どちらも指摘の文言を含む）のキャッシュの鍵。
+ * 表示する言語が変わると別のものになる
+ */
+export function inputsHash(paths: ProjectPaths): string {
+  return crypto.createHash("sha256").update(baseHash(paths)).update("\0").update(currentLang()).digest("hex").slice(0, 16);
+}
+
 function loadSelectedPacks(paths: ProjectPaths, profile: Profile): { pack: Pack; weight: number }[] {
   const selected = [{ pack: profile.primary, weight: 1 }, ...profile.secondary];
   const seen = new Set<string>();
   return selected.map(({ pack: id, weight }) => {
-    if (seen.has(id)) throw new Error(`パック ${id} が重複して選ばれています`);
+    if (seen.has(id)) throw new Error(t("resolve.err.dupPack", { id }));
     seen.add(id);
     const dir = path.join(paths.packsDir, id);
     if (!fs.existsSync(path.join(dir, "pack.yaml"))) {
-      throw new Error(`パック ${id} がプロジェクトにありません。torus style set で選び直してください`);
+      throw new Error(t("resolve.err.noPack", { id }));
     }
     return { pack: loadPack(dir), weight };
   });
@@ -202,7 +212,7 @@ function pathOverridesWithoutMandatory(
   const kept: Profile["overrides"]["paths"] = {};
   for (const [glob, { disable }] of Object.entries(overrides)) {
     for (const id of disable.filter((d) => mandatory.has(d))) {
-      warnings.push(`overrides.paths の ${glob} にある ${id} は必須（mandatory）のため無効にできません。overrides.paths から外してください`);
+      warnings.push(t("resolve.warn.mandatoryPath", { glob, id }));
     }
     kept[glob] = { disable: disable.filter((d) => !mandatory.has(d)) };
   }
@@ -221,17 +231,17 @@ export function compile(paths: ProjectPaths): Compiled {
 
   selected.forEach(({ pack, weight }, packIdx) => {
     pack.principles.forEach((p, idx) => {
-      if (seen.has(p.id)) throw new Error(`原則 ${p.id} が ${seen.get(p.id)} と ${pack.id} の両方にあります`);
+      if (seen.has(p.id)) throw new Error(t("resolve.err.dupPrinciple", { id: p.id, a: String(seen.get(p.id)), b: pack.id }));
       seen.set(p.id, pack.id);
       if (profile.phase === "prototype" && p.level === "advisory") {
-        skipped.push({ id: p.id, reason: "prototype 段階のため（advisory）" });
+        skipped.push({ id: p.id, reason: t("resolve.skip.prototype") });
         return;
       }
       if (disabled.has(p.id)) {
         if (p.level === "mandatory") {
-          warnings.push(`${p.id} は必須（mandatory）のため無効にできません。overrides.disable から外してください`);
+          warnings.push(t("resolve.warn.mandatoryDisable", { id: p.id }));
         } else {
-          skipped.push({ id: p.id, reason: "overrides.disable で無効" });
+          skipped.push({ id: p.id, reason: t("resolve.skip.disabled") });
           return;
         }
       }
@@ -239,7 +249,7 @@ export function compile(paths: ProjectPaths): Compiled {
     });
   });
   for (const id of disabled) {
-    if (!seen.has(id)) warnings.push(`overrides.disable の ${id} は、選んだパックにありません`);
+    if (!seen.has(id)) warnings.push(t("resolve.warn.noSuchDisable", { id }));
   }
   const mandatory = new Set(candidates.filter((c) => c.p.level === "mandatory").map((c) => c.p.id));
   const effective: Profile = {

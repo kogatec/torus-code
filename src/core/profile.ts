@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import YAML from "yaml";
+import { t, type Lang } from "./i18n.ts";
 import { writeFileAtomic } from "./paths.ts";
+import { ATTACK_MODES, type AttackMode } from "./attack/types.ts";
 
 export type Phase = "production" | "prototype";
 export type ReviewMode = "auto" | "off" | "always";
@@ -11,6 +13,10 @@ export interface Profile {
   secondary: { pack: string; weight: number }[];
   phase: Phase;
   review: ReviewMode;
+  /** 利用者と AI に見せる文言の言語。省略すると自動で決める（TORUS_LANG・ロケール・既定の en） */
+  lang?: Lang;
+  /** 終了時に攻撃役（torus-attacker）を頼む条件。省略すると auto（重要領域に当たったときだけ） */
+  attackMode?: AttackMode;
   overrides: {
     /** default / advisory の原則だけ無効にできる */
     disable: string[];
@@ -34,23 +40,27 @@ export function defaultProfile(primary: string, secondary: { pack: string; weigh
 }
 
 function fail(msg: string): never {
-  throw new Error(`profile.yaml: ${msg}`);
+  throw new Error(t("profile.err.prefix", { message: msg }));
 }
 
 export function parseProfile(text: string): Profile {
   const raw = (YAML.parse(text) ?? {}) as Record<string, any>;
-  if (typeof raw.primary !== "string" || !raw.primary) fail("primary（主スタイル）がありません");
+  if (typeof raw.primary !== "string" || !raw.primary) fail(t("profile.err.primary"));
   const secondary = (Array.isArray(raw.secondary) ? raw.secondary : []).map((s: any) => {
     if (typeof s === "string") return { pack: s, weight: 0.5 };
-    if (!s || typeof s.pack !== "string") fail("secondary の各項目には pack が必要です");
+    if (!s || typeof s.pack !== "string") fail(t("profile.err.secondaryPack"));
     const weight = s.weight === undefined ? 0.5 : Number(s.weight);
-    if (!(weight > 0 && weight < 1)) fail(`secondary ${s.pack} の weight は 0 より大きく 1 より小さい値にしてください`);
+    if (!(weight > 0 && weight < 1)) fail(t("profile.err.weight", { pack: s.pack }));
     return { pack: s.pack, weight };
   });
   const phase = raw.phase ?? "production";
-  if (phase !== "production" && phase !== "prototype") fail(`phase は production か prototype です（${phase}）`);
+  if (phase !== "production" && phase !== "prototype") fail(t("profile.err.phase", { value: String(phase) }));
   const review = raw.review ?? "auto";
-  if (!["auto", "off", "always"].includes(review)) fail(`review は auto / off / always のどれかです（${review}）`);
+  if (!["auto", "off", "always"].includes(review)) fail(t("profile.err.review", { value: String(review) }));
+  if (raw.lang !== undefined && raw.lang !== "ja" && raw.lang !== "en") fail(t("profile.err.lang", { value: String(raw.lang) }));
+  const lang: Lang | undefined = raw.lang;
+  if (raw.attackMode !== undefined && !ATTACK_MODES.includes(raw.attackMode)) fail(t("profile.err.attackMode", { value: String(raw.attackMode) }));
+  const attackMode: AttackMode | undefined = raw.attackMode;
   const overrides = raw.overrides ?? {};
   const paths: Record<string, { disable: string[] }> = {};
   for (const [glob, v] of Object.entries((overrides.paths ?? {}) as Record<string, any>)) {
@@ -62,6 +72,8 @@ export function parseProfile(text: string): Profile {
     secondary,
     phase,
     review,
+    ...(lang ? { lang } : {}),
+    ...(attackMode ? { attackMode } : {}),
     overrides: {
       disable: Array.isArray(overrides.disable) ? overrides.disable.map(String) : [],
       paths,
@@ -74,16 +86,10 @@ export function readProfile(file: string): Profile {
   return parseProfile(fs.readFileSync(file, "utf8"));
 }
 
-const HEADER = `# Torus Code の設定（チームで共有するため、コミットしてください）
-#   primary   : 主スタイル（最も優先する設計スタイル）
-#   secondary : 副スタイルと重み（0〜1。大きいほど優先）
-#   phase     : production（本番）/ prototype（試作。advisory の原則と info の検査を外す）
-#   review    : auto（大きな変更の後だけレビュー役を呼ぶ）/ always / off
-#   overrides.disable : 無効にする原則 ID（mandatory は無効にできません）
-#   overrides.paths   : パスごとに無効にする原則 ID
-#   exclude_paths     : 検査から外すパス（glob）
-`;
 
 export function writeProfile(file: string, profile: Profile): void {
-  writeFileAtomic(file, HEADER + YAML.stringify(profile));
+  // 辞書が壊れていてもキー名が YAML に混ざらないよう、見出しは「#」で始まり改行で終わるときだけ使う
+  const header = t("profile.header");
+  const comment = header.startsWith("#") ? (header.endsWith("\n") ? header : `${header}\n`) : "";
+  writeFileAtomic(file, comment + YAML.stringify(profile));
 }

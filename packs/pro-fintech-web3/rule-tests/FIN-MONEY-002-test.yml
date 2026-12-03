@@ -1,0 +1,61 @@
+id: fin-money-002-ts-parsefloat
+valid:
+  - |
+    const cents = BigInt(amountCents);
+  - |
+    const width = parseFloat(style.width);
+  - |
+    const w = parseFloat(loadBalancerWeight);
+  - |
+    const s = Number(scrollAmount);
+  - |
+    const w = parseFloat(config.load_balance_factor);
+  - |
+    const n = Number(pageSize);
+  - |
+    const n = +count;
+invalid:
+  - |
+    const total = parseFloat(price) * qty;
+  - |
+    const a = Number.parseFloat(req.body.amount);
+  - |
+    const a = Number(order.amount);
+  - |
+    const a = +order.amount;
+  - |
+    const a = Number(totalPrice);
+  - |
+    const a = parseFloat(params["amount"]);
+  - |
+    const a = Number(PAYMENT_TOTAL);
+---
+id: fin-money-002-ts-tofixed
+valid:
+  - |
+    const s = ratio.toFixed(2);
+  - |
+    const s = loadBalancerWeight.toFixed(2);
+invalid:
+  - |
+    const s = amount.toFixed(2);
+  - |
+    const s = order.totalPrice.toFixed(2);
+---
+id: fin-money-002-py-float
+valid:
+  - |
+    total = Decimal(amount)
+  - |
+    ratio = float(width)
+  - |
+    w = float(load_balance_factor)
+  - |
+    s = float(scroll_amount)
+invalid:
+  - |
+    total = float(amount) * qty
+  - |
+    fee = float(order.price)
+  - |
+    a = float(row["amount"])

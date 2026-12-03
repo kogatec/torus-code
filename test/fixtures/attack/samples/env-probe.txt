@@ -1,0 +1,12 @@
+// torus-attack: category=payment target=src/payment/charge.ts
+// 許可：TORUS_ATTACK だけを読む（実行環境の印）。lint で拒まれないことを確かめる見本
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+test("baseline: 実行環境の印が立っている", () => {
+  assert.equal(process.env.TORUS_ATTACK, "1");
+});
+
+test("attack: 印が立っていれば防御される", () => {
+  assert.equal(process.env.TORUS_ATTACK, "1");
+});

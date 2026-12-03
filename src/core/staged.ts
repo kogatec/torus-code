@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { check, emptyResult, rangesFromDiff, type CheckResult, type LineRanges } from "./checker.ts";
 import { git, gitBytes } from "./git.ts";
+import { t } from "./i18n.ts";
 import { languageOf, relativeToRoot, type ProjectPaths } from "./paths.ts";
 import type { Compiled } from "./resolve.ts";
 
@@ -63,7 +64,7 @@ export function checkStaged(paths: ProjectPaths, compiled: Compiled): CheckResul
   const files = stagedFiles(paths.root);
   if (files === null) {
     const result = emptyResult();
-    result.errors.push("git リポジトリではないため、ステージした中身を検査できません");
+    result.errors.push(t("staged.err.notGit"));
     return result;
   }
   const targets = files.filter((f) => languageOf(f) !== null);
@@ -79,7 +80,7 @@ export function checkStaged(paths: ProjectPaths, compiled: Compiled): CheckResul
             snapshot: { dir, changedLines: (file) => stagedLineRanges(paths.root, file) },
           })
         : emptyResult();
-    if (unreadable.length > 0) result.errors.push(`ステージした中身を読めませんでした：${unreadable.join(", ")}`);
+    if (unreadable.length > 0) result.errors.push(t("staged.err.unreadable", { list: unreadable.join(", ") }));
     return result;
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

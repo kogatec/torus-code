@@ -1,0 +1,9 @@
+// torus-attack: category=payment target=src/payment/charge.ts
+// 禁止：.env の読み込み（lint で拒む）
+import fs from "node:fs";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+test("attack: 設定を読む", () => {
+  assert.ok(fs.readFileSync(".env", "utf8").length > 0);
+});

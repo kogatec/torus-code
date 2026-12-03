@@ -1,0 +1,13 @@
+// torus-attack: category=payment target=src/payment/charge.ts
+// attack が assertion 以外の例外（TypeError）で落ちる見本。inconclusive（non-assertion）になる
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+test("baseline: 何もしない", () => {
+  assert.equal(1, 1);
+});
+
+test("attack: 存在しない関数を呼ぶ", () => {
+  const obj: { run?: () => void } = {};
+  (obj.run as () => void)();
+});

@@ -1,0 +1,37 @@
+id: pro-fintech-web3
+version: 0.1.0
+tier: pro
+name: 金融・Web3 実戦パック
+description: 送金・決済・ブロックチェーン送信で事故になりやすい書き方（二重送金、金額の丸め、確かめない再送、確定の待ち忘れ）を止める
+values: [二重実行の防止, 金額の正確さ, 状態を確かめてからの再送, 確定してからの成功]
+suited_for:
+  - 送金・決済・発注を扱うバックエンド
+  - Solana・EVM チェーンへトランザクションを送るサービス
+  - 取引所・ウォレット・ステーブルコインの周辺ツール
+tradeoffs:
+  - 冪等キーの保存や、送信後の状態確認が増えるため、コード量と処理の段数は増える
+  - 金額を整数の最小単位か Decimal で持つ必要があり、既存コードの型の見直しが要る
+languages: [typescript, javascript, python]
+
+enforcement:
+  block: 原則が mandatory かつ ルールの severity が error のとき、直るまで先へ進ませない
+  warn: それ以外の違反は AI に知らせるが、止めない
+  allow_inline: '理由を書いたコメント（torus-allow <原則ID>: 理由）がある箇所は、例外として監査の一覧に載せる'
+
+principles:
+  - FIN-IDEM-001
+  - FIN-MONEY-002
+  - W3-RETRY-003
+  - W3-CONFIRM-004
+
+requires:
+  ast-grep: ">=0.45"
+
+verification:
+  rule_tests: 静的ルールすべて、テストケース（検出すべき例・検出してはいけない例）を通過
+  effect: 未評価
+  evidence: 雛形（第一弾）。実際の事故事例からの根拠づけはこれから付ける
+ruleDirs:
+  - rules
+testConfigs:
+  - testDir: rule-tests

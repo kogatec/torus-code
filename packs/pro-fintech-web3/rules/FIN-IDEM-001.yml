@@ -1,0 +1,31 @@
+id: fin-idem-001-ts-missing-key
+language: TypeScript
+severity: warning
+message: 送金・決済の作成呼び出しに冪等キーが付いていません
+note: オプション（第2引数）に idempotencyKey を渡してください。stripeAccount など別のオプションだけでは足りません。キーは依頼ごとに一意で、再試行しても同じ値にします（注文 ID など）。
+metadata: { principle: FIN-IDEM-001 }
+rule:
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        kind: member_expression
+        regex: '(paymentIntents|charges|transfers|payouts|refunds|payments)\.create$'
+    - not:
+        has: { field: arguments, regex: '(?i)idempotency' }
+---
+id: fin-idem-001-py-missing-key
+language: Python
+severity: warning
+message: 送金・決済の作成呼び出しに冪等キーが付いていません
+note: idempotency_key= を渡してください。stripe_account= など別の引数だけでは足りません。キーは依頼ごとに一意で、再試行しても同じ値にします（注文 ID など）。
+metadata: { principle: FIN-IDEM-001 }
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        kind: attribute
+        regex: '(PaymentIntent|Charge|Transfer|Payout|Refund|payment_intents|charges|transfers|payouts|refunds)\.create$'
+    - not:
+        has: { field: arguments, regex: '(?i)idempotency' }

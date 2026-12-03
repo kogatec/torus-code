@@ -1,0 +1,439 @@
+# English text for the "maintainable" pack. Missing entries fall back to the Japanese source.
+pack:
+  name: "Maintainability and Long-Term Operation"
+  description: "Write code that can keep being changed safely for years, even as team members come and go"
+  values: ["Separation of responsibilities", "Dependency management", "Thorough tests", "Backward compatibility", "Recording decisions"]
+  suited_for:
+    - "Business systems and SaaS that run for many years"
+    - "Libraries and APIs used by multiple teams or external users"
+    - "Products where team members change over time"
+  tradeoffs:
+    - "Tests, types, and docs take extra time up front"
+    - "Structuring things first tends to be excessive during early prototyping (with phase: prototype, advisory principles and info-level checks are turned off)"
+  enforcement:
+    block: "None (this pack has no mandatory principles)"
+    warn: "All violations are reported to the AI. Violations at info severity are only listed in the work report."
+    allow_inline: "Places with a comment giving a reason (torus-allow <principle ID>: reason) are listed in the audit as exceptions."
+  verification:
+    rule_tests: "All 74 static rules pass their test cases (cases that must be flagged and cases that must not be flagged) (ast-grep 0.45.3)"
+    effect: "Not evaluated (to be measured after an evaluation mechanism is built)"
+    evidence: "Only references to corresponding rules in existing tools such as ESLint and Pylint. Evidence from repositories will be added in Phase 3."
+
+principles:
+  MNT-API-005:
+    validation: "Not evaluated"
+    title: "Keep public APIs compatible, and when breaking them, provide a migration period"
+    summary: "When changing a public API or data format, keep it backward compatible; if you must break it, provide a deprecation period and migration steps"
+    rationale: "Suddenly changing an API that people already use breaks all of its users at once. A migration period lets users migrate on their own schedule."
+    not_when:
+      - "APIs that have not been released to anyone yet"
+    checks:
+      external:
+        - rule: "Differences in the TypeScript public API"
+        - rule: "Detect breaking changes in the Python public API with griffe check"
+        - rule: "Detect breaking changes in HTTP APIs"
+      review: "Check whether public functions, types, endpoints, DB columns, or event formats have been removed, renamed, or changed in meaning. If so, check that a deprecation marker (such as @deprecated), the replacement, and the planned removal version are documented. For DB schema changes, check that the order lets old and new code both work (add, migrate, then remove)."
+      tests: "Confirm that old-format requests and data still work."
+    example:
+      bad: "Rename name to fullName in GET /users and publish it as is"
+      good: "Add fullName, mark name as @deprecated, and return both. Remove name in the next major version."
+
+  MNT-CHANGE-015:
+    validation: "Not evaluated"
+    title: "Keep changes small, and separate them by purpose"
+    summary: "Put only one purpose in each change, and don't mix refactoring with behavior changes"
+    rationale: "When changes with different purposes are mixed, reviewers miss more problems, and when something goes wrong you cannot roll back just one part. Small, separate changes can each be verified reliably and rolled back safely."
+    checks:
+      external:
+        - rule: "Warn on diffs with many changed lines (e.g., more than 400 lines)"
+      review: "Check whether the change includes formatting, renames, or refactoring that is unrelated to the request. Check whether refactoring and behavior changes are in the same commit."
+      tests: "For a refactoring-only commit, confirm that existing tests pass without modification."
+    example:
+      bad: "A \"bug fix\" commit mixes in formatting of unrelated files and a function rename"
+      good: "Split into two commits: 1) rename the function (behavior unchanged), 2) bug fix plus a regression test"
+
+  MNT-CONFIG-008:
+    validation: "Not evaluated"
+    title: "Keep values that vary by environment in configuration, not in code"
+    summary: "Read endpoints, credentials, and feature switches from configuration, and validate them all together at startup"
+    rationale: "When connection targets are scattered through the code, every new environment means rewriting code, and accidents such as testing against production can happen. Reading configuration in one place and validating it at startup catches missing settings immediately."
+    not_when:
+      - "Values that do not change across environments (such as the URL of a public specification)"
+    checks:
+      review: "Check that configuration is read from one place, with no process.env / os.environ / std::env::var / os.Getenv / System.getenv scattered through the code. Check that the program stops at startup when a required setting is missing."
+      tests: "Confirm that when a required setting is missing, the program stops at startup with a clear error."
+
+  MNT-DEP-002:
+    validation: "Not evaluated"
+    title: "Keep dependencies flowing in one direction"
+    summary: "Make dependencies flow one way, from screens and APIs to business logic to data; don't create reverse or circular dependencies"
+    rationale: "When dependencies become circular or point backward, it becomes impossible to predict how far a change in one place will spread. If they flow in one direction, lower layers can change without worrying about upper layers."
+    checks:
+      external:
+        - rule: "Layer rules (generated from the layers in profile.yaml) and prohibition of cycles"
+        - rule: "Layer rules and prohibition of cycles for the Python version"
+      review: "Check whether business logic depends directly on web framework or DB driver types."
+    example:
+      bad: "domain/order.ts imports { prisma } from '../../../infra/db'"
+      good: "domain/order.ts depends only on the OrderRepository type, and the infra side implements it"
+
+  MNT-DEPS-010:
+    validation: "Not evaluated"
+    title: "Pin dependencies, and don't leave deprecated APIs in place"
+    summary: "Pin dependencies in lock files and update them regularly, and replace deprecated APIs early"
+    rationale: "If dependencies are not pinned, the same code can behave differently in different environments. If deprecated APIs and old dependencies are left alone, you will eventually be forced into a massive rewrite all at once."
+    checks:
+      external:
+        - rule: "Lock files (package-lock.json / pnpm-lock.yaml / uv.lock / poetry.lock) are committed"
+        - rule: "No dependencies with known vulnerabilities"
+        - rule: "Dependency updates are proposed automatically"
+      review: "When adding a new dependency, check whether it is still actively maintained, whether its license is acceptable, and whether the standard library can do the job instead."
+
+  MNT-DOC-014:
+    validation: "Not evaluated"
+    title: "Document public components and design decisions"
+    summary: "Write descriptions for public functions and classes, and record the reasons and rejected alternatives for design decisions"
+    rationale: "Code shows only what is happening, not why. Without a record of why it was done that way, later developers may break assumptions without knowing the reason, or become too afraid to change anything."
+    not_when:
+      - "Small functions whose name and types make them clear enough"
+    checks:
+      review: "For decisions that change the design (choice of library, change of data structure, trade-offs), check whether the reasons are recorded in .torus/decisions.md or an ADR."
+    example:
+      bad: "export function withTax(price) {...}  // unit and rounding are unclear"
+      good: "/** Returns the tax-inclusive price (in yen, rounded down). price is the pre-tax amount in yen */ export function withTax(price) {...}"
+
+  MNT-ERR-007:
+    validation: "Not evaluated"
+    title: "Distinguish errors by type, not by message text"
+    summary: "Throw errors as a class or code for each kind, and have callers tell them apart by type or code"
+    rationale: "Telling errors apart by message breaks error handling as soon as the wording changes. Distinguishing by type or code also makes clear what errors are possible."
+    checks:
+      review: "Check whether errors that callers need to handle differently have their own type or code."
+      tests: "For each kind of error, confirm that callers handle each one correctly."
+
+  MNT-LOG-011:
+    validation: "Not evaluated"
+    title: "Record information so that causes can be investigated in operation"
+    summary: "Log with a structured logger, and attach a request ID and the context needed for judgment"
+    rationale: "Problems that happen in production are often impossible to reproduce locally, so logs are the only clue. If logs are structured and linked by ID, the flow of a single request can be traced afterward."
+    not_when:
+      - "CLI standard output (display to users)"
+    checks:
+      review: "Check that error logs include the context needed to investigate the cause (the ID of the target and an outline of the input). Check that no secret information is included (SEC-LEAK-006)."
+      tests: "When an error occurs, confirm that it is logged with a request ID."
+
+  MNT-MOD-001:
+    validation: "Not evaluated"
+    title: "Split modules by the reasons they change"
+    summary: "Give each module only one reason to change, and consider splitting it once it exceeds 400 lines"
+    rationale: "When code that changes for different reasons lives in the same file, a change in one place easily breaks unrelated features. If they are separated, the scope of a change can be read from the file boundaries."
+    not_when:
+      - "Auto-generated files"
+    checks:
+      review: "Check whether a single change request modifies several seemingly unrelated modules at once, which is a sign that responsibility boundaries are misplaced."
+    example:
+      bad: "utils.ts mixes date handling, price calculation, and API calls"
+      good: "Split into date.ts / pricing.ts / apiClient.ts"
+
+  MNT-SIDE-012:
+    validation: "Not evaluated"
+    title: "Push external interactions to the edges and keep the core processing pure"
+    summary: "Move communication, files, DB, and other external interactions to the edges; make business decisions functions that take input and return results"
+    rationale: "Processing that mixes external interactions requires setup for every test and is hard to reuse. If the decision part is a pure function, it can be tested quickly and reliably, and recombined easily."
+    checks:
+      review: "Check whether business decisions (calculations and conditional branching) are mixed in the same function as DB or API calls."
+      tests: "Unit-test the business decision part without using any external dependencies."
+    example:
+      good: "function discountFor(order): Discount {...}  // Pure. The caller handles reads and writes"
+
+  MNT-STATE-013:
+    validation: "Not evaluated"
+    title: "Avoid shared, mutable state"
+    summary: "Don't use global variables, mutable module state, or mutable default values; pass state through arguments or objects"
+    rationale: "State that can be changed from anywhere makes it impossible to trace when and where a value changed, and tests interfere with each other. In Python, a mutable default value is shared across calls, which is a classic source of bugs."
+    checks:
+      review: "Check whether singletons or module caches hold per-request state."
+      tests: "Confirm that calling the same function repeatedly is not affected by previous calls."
+
+  MNT-TEST-003:
+    validation: "Not evaluated"
+    title: "Add tests that verify any change in behavior"
+    summary: "Every feature addition or bug fix must come with a test that verifies the result with an assertion"
+    rationale: "Behavior without tests will break on the next change, and nobody will notice. A test that verifies nothing is not a basis for confidence, even when it passes."
+    not_when:
+      - "Refactoring that does not change behavior (verified by existing tests passing)"
+    checks:
+      external:
+        - rule: "Test coverage of changed lines (e.g., 80% or more)"
+      review: "For a bug fix, check whether it comes with a test that reproduces the bug (one that fails before the fix)."
+      tests: "Verify the normal case of the new behavior and at least one error case."
+
+  MNT-TEST-004:
+    validation: "Not evaluated"
+    title: "Keep tests independent and make their results repeatable"
+    summary: "Don't rely on time, random numbers, network, or execution order in tests, and don't leave .only or unexplained skips"
+    rationale: "Tests that fail intermittently eventually stop being trusted, and real failures get missed. If .only or skip is left in place, you cannot notice that tests are not running."
+    checks:
+      review: "Check whether tests depend on real external services or the current time. Check whether tests share data with each other."
+      tests: "Confirm that results do not change when tests run in a different order (for example with pytest-randomly)."
+
+  MNT-TODO-009:
+    validation: "Not evaluated"
+    title: "Leave postponed work in a trackable form"
+    summary: "Write an owner or issue number on each TODO / FIXME, and track them in the issue tracker"
+    level: advisory
+    rationale: "A TODO that belongs to no one piles up and is rarely fixed. With an issue number, it can be prioritized and put into the plan."
+    checks:
+      review: "Check whether the change postpones something that should be fixed now (an obvious bug) by leaving a TODO."
+    example:
+      bad: "// TODO Partial refund handling"
+      good: "// TODO(PAY-42): Partial refund handling. Currently only full refunds are supported"
+
+  MNT-TYPE-006:
+    validation: "Not evaluated"
+    title: "Make boundary types explicit"
+    summary: "Don't use any; write types for the arguments and return values of public functions"
+    not_when:
+      - "Boundaries with external libraries that have no type definitions (receive the value as unknown and narrow it immediately)"
+    rationale: "Types are a mechanism that tells the machine where a change will have an effect. Without types at the boundaries, or with any, no one can detect the impact of later changes."
+    checks:
+      external:
+        - {}
+        - rule: "--strict (or pyright's strict mode)"
+      review: "Check whether type assertions (as / cast) decide a type without verifying it."
+
+rules:
+  mnt-config-008-ts-hardcoded-endpoint:
+    message: "A connection URL or IP address is written directly in the code"
+    note: "Read values that vary by environment (development, staging, production) from configuration (environment variables or a config file)."
+  mnt-config-008-py-hardcoded-endpoint:
+    message: "A connection URL or IP address is written directly in the code"
+    note: "Read values that vary by environment (development, staging, production) from configuration (environment variables or a config file)."
+  mnt-config-008-rs-hardcoded-endpoint:
+    message: "A connection URL or IP address is written directly in the code"
+    note: "Read values that vary by environment (development, staging, production) from configuration (environment variables or a config file)."
+  mnt-config-008-go-hardcoded-endpoint:
+    message: "A connection URL or IP address is written directly in the code"
+    note: "Read values that vary by environment (development, staging, production) from configuration (environment variables or a config file)."
+  mnt-config-008-java-hardcoded-endpoint:
+    message: "A connection URL or IP address is written directly in the code"
+    note: "Read values that vary by environment (development, staging, production) from configuration (environment variables or a config file)."
+
+  mnt-dep-002-ts-deep-relative-import:
+    message: "Relative import climbs up three or more levels"
+    note: "This depends directly on a distant module. Import through a public entry point (index.ts) or use a path alias (such as @/domain), and check that the dependency direction follows the layer rules."
+  mnt-dep-002-py-deep-relative-import:
+    message: "Relative import climbs up three or more levels"
+    note: "This depends directly on a distant module. Import through the package's public entry point (__init__.py) or use an absolute import, and check that the dependency direction follows the layer rules."
+  mnt-dep-002-rs-deep-super:
+    message: "Uses a use path that climbs up three or more levels (super::super::super::)"
+    note: "This depends directly on a distant module. Use a path starting with crate::, or import through a gateway that a parent module exposes with pub use, and check that the dependency direction follows the layer rules."
+
+  mnt-deps-010-ts-deprecated-api:
+    message: "Uses a deprecated API"
+    note: "Replace new Buffer with Buffer.from / Buffer.alloc, substr with slice, url.parse with new URL(), fs.exists with fs.existsSync or fs.access, and escape / unescape with encodeURIComponent / decodeURIComponent."
+  mnt-deps-010-py-deprecated-api:
+    message: "Uses a module or function that is deprecated or was removed in newer Python"
+    note: "Replace datetime.utcnow() with datetime.now(timezone.utc), asyncio.get_event_loop() with asyncio.run / get_running_loop, distutils with setuptools / packaging, and pkg_resources with importlib.metadata / importlib.resources."
+  mnt-deps-010-py-typing-alias:
+    message: "Uses an old typing alias (such as List or Dict)"
+    note: "From Python 3.9 on, use built-in types directly, such as list[int] and dict[str, int]."
+  mnt-deps-010-rs-deprecated-api:
+    message: "Uses a deprecated API"
+    note: "Replace mem::uninitialized with MaybeUninit, trim_left / trim_right with trim_start / trim_end, ONCE_INIT / ATOMIC_*_INIT with Once::new() / AtomicUsize::new(0) and similar, and spin_loop_hint with std::hint::spin_loop."
+  mnt-deps-010-go-deprecated-api:
+    message: "Uses a deprecated API"
+    note: "Replace ioutil.ReadFile with os.ReadFile, ioutil.ReadAll with io.ReadAll (move other ioutil functions to os or io), strings.Title with golang.org/x/text/cases, and rand.Seed with nothing (automatically seeded since Go 1.20) or with rand.New."
+  mnt-deps-010-java-deprecated-api:
+    message: "Uses a deprecated API"
+    note: "Replace new Integer(x) and similar with Integer.valueOf(x), Class.newInstance() with getDeclaredConstructor().newInstance(), and finalize with try-with-resources or Cleaner."
+
+  mnt-doc-014-ts-export-without-doc:
+    message: "An exported function or class has no description comment (/** */)"
+    note: "Write what it does, its preconditions, and its behavior on failure in /** */. Editors show this to callers too."
+  mnt-doc-014-py-public-without-docstring:
+    message: "A public function or class has no docstring"
+    note: "Write what it does, its preconditions, and its behavior on failure in a docstring."
+  mnt-doc-014-rs-pub-without-doc:
+    message: "A pub function or type has no description comment (///)"
+    note: "Write what it does, its preconditions, and its behavior on failure (Errors / Panics) with ///. cargo doc and editors show this to callers too."
+  mnt-doc-014-go-exported-without-doc:
+    message: "A public (capitalized) function or type has no description comment"
+    note: "Put a comment starting with \"// Name ...\" directly above the declaration (shown by go doc and editors). Describe what it does, its preconditions, and its behavior on failure."
+  mnt-doc-014-java-public-without-doc:
+    message: "A public class or method has no description comment (/** */)"
+    note: "Write what it does, its preconditions, and its behavior on failure (@throws) in Javadoc (/** */). Editors show this to callers too."
+
+  mnt-err-007-ts-throw-literal:
+    message: "Throws a value that is not an Error (such as a string)"
+    note: "Throw an Error, or a custom error class that extends it. A stack trace is kept, and the kind can be told apart."
+  mnt-err-007-ts-message-compare:
+    message: "Tells errors apart by their message string"
+    note: "Tell them apart by error class (instanceof) or by a fixed value such as code. Messages change easily when the wording changes."
+  mnt-err-007-py-str-compare:
+    message: "Tells exceptions apart by their message string"
+    note: "Catch each exception type separately with except. Messages change easily when the wording changes."
+  mnt-err-007-py-generic-exception:
+    message: "Raises a generic Exception"
+    note: "Raise a specific standard exception such as ValueError, or a custom exception class. Callers can then handle each kind differently."
+  mnt-err-007-rs-string-error:
+    message: "The error type is a string (String / &str)"
+    note: "Define an enum per kind of error, using thiserror or similar, and return that. Callers can handle each kind with match."
+  mnt-err-007-rs-message-compare:
+    message: "Tells errors apart by their message string"
+    note: "Match on the error type (enum), or identify the kind with downcast_ref. Messages change easily when the wording changes."
+  mnt-err-007-go-message-compare:
+    message: "Tells errors apart by their message string"
+    note: "Use errors.Is (for fixed error values) or errors.As (for error types) to tell them apart. Messages change easily when the wording changes."
+  mnt-err-007-go-sentinel-compare:
+    message: "Compares errors with == (cannot tell wrapped errors apart)"
+    note: "Use errors.Is(err, ErrNotFound). Errors wrapped with fmt.Errorf(\"...: %w\", err) can also be identified."
+  mnt-err-007-java-message-compare:
+    message: "Tells exceptions apart by their message string"
+    note: "Catch each exception type separately with catch, or give a custom exception class an error code and tell them apart by that. Messages change easily when the wording changes."
+  mnt-err-007-java-generic-exception:
+    message: "Throws a generic Exception or RuntimeException"
+    note: "Throw a specific standard exception such as IllegalArgumentException, or a custom exception class. Callers can then handle each kind differently."
+
+  mnt-log-011-ts-console:
+    message: "Logs with console"
+    note: "Use a structured logger (such as pino) that adds level, timestamp, and correlation ID. If this is CLI output, it is fine as is."
+  mnt-log-011-py-print:
+    message: "Logs with print"
+    note: "Use logging (such as structlog). If this is CLI output, it is fine as is."
+  mnt-log-011-rs-print:
+    message: "Logs with println! or dbg!"
+    note: "Use tracing or log, which can attach levels and context such as a request ID. If this is CLI output, it is fine as is."
+  mnt-log-011-go-print:
+    message: "Logs with fmt.Println or the standard log package"
+    note: "Use a structured logger that can attach levels and context such as a request ID (such as log/slog). If this is CLI output, it is fine as is."
+  mnt-log-011-java-print:
+    message: "Logs with System.out or printStackTrace"
+    note: "Use a logger that can attach levels and context such as a request ID (such as SLF4J). If this is CLI output, it is fine as is."
+
+  mnt-mod-001-ts-long-file:
+    message: "File exceeds 400 lines"
+    note: "Split modules by the reason they change. When one file has several responsibilities, the scope of a change becomes hard to read."
+  mnt-mod-001-py-long-file:
+    message: "File exceeds 400 lines"
+    note: "Split modules by the reason they change. When one file has several responsibilities, the scope of a change becomes hard to read."
+  mnt-mod-001-rs-long-file:
+    message: "File exceeds 400 lines"
+    note: "Split modules by the reason they change. When one file has several responsibilities, the scope of a change becomes hard to read."
+  mnt-mod-001-go-long-file:
+    message: "File exceeds 400 lines"
+    note: "Split packages or files by the reason they change. When one file has several responsibilities, the scope of a change becomes hard to read."
+  mnt-mod-001-java-long-file:
+    message: "File exceeds 400 lines"
+    note: "Split classes by the reason they change. When one file has several responsibilities, the scope of a change becomes hard to read."
+
+  mnt-side-012-ts-import-time-io:
+    message: "Merely loading the module runs network or file operations"
+    note: "Move the code into a function and call it explicitly from the startup code. Touching external resources on load makes testing and reuse difficult."
+  mnt-side-012-py-import-time-io:
+    message: "Merely loading the module runs network, file, or external command operations"
+    note: "Move the code into a function and call it explicitly from the startup code. Touching external resources on load makes testing and reuse difficult."
+  mnt-side-012-go-init-io:
+    message: "Merely loading the package (in init or variable initialization) runs network or file operations"
+    note: "Move the code into a function and call it explicitly from main or other startup code. Touching external resources on load makes testing and reuse difficult."
+  mnt-side-012-java-static-io:
+    message: "Merely loading the class (in static initialization) runs network or file operations"
+    note: "Move the code into a method and call it explicitly from the startup code. Touching external resources on load makes testing and reuse difficult."
+
+  mnt-state-013-py-mutable-default:
+    message: "A default argument value is a mutable object ([], {}, or set())"
+    note: "Default values are shared across calls. Set the default to None and create a new object inside the function."
+  mnt-state-013-py-global:
+    message: "Rewrites a module variable with global"
+    note: "Pass state through classes or arguments. A variable that can be rewritten from anywhere makes bugs hard to trace."
+  mnt-state-013-ts-module-let:
+    message: "A mutable variable (let) is at the top level of a module"
+    note: "Top-level state in a module is shared by everywhere that uses the module. Consider passing it through classes or function arguments."
+  mnt-state-013-rs-static-mut:
+    message: "Uses static mut (a variable that can be rewritten from anywhere)"
+    note: "Hold state in a struct and pass it through arguments, or if it must be shared, use Mutex / RwLock, atomic types, or OnceLock. References to static mut easily cause undefined behavior and become warnings in newer versions."
+  mnt-state-013-go-package-var:
+    message: "A package-level variable (mutable state) exists"
+    note: "Package variables are shared by everywhere that uses the package. Consider passing the state through struct fields or arguments."
+  mnt-state-013-java-static-mutable:
+    message: "A static field that is not final (state that can be rewritten from anywhere)"
+    note: "Pass state through instance fields or arguments. For constants, add final."
+
+  mnt-test-003-ts-test-without-assertion:
+    message: "A test that verifies nothing (no expect or assert)"
+    note: "Verify the expected result with expect. A test that checks nothing will not fail when things break."
+  mnt-test-003-py-test-without-assertion:
+    message: "A test that verifies nothing (no assert)"
+    note: "Verify the expected result with assert. A test that checks nothing will not fail when things break."
+  mnt-test-003-rs-test-without-assertion:
+    message: "A test that verifies nothing (no assert! or similar)"
+    note: "Verify the expected result with assert_eq! or similar. A test that checks nothing will not fail when things break."
+  mnt-test-003-go-test-without-assertion:
+    message: "A test that verifies nothing (no t.Error / t.Fatal or similar)"
+    note: "Compare with the expected result and fail with t.Errorf / t.Fatalf if they differ. A test that checks nothing will not fail when things break."
+  mnt-test-003-java-test-without-assertion:
+    message: "A test that verifies nothing (no assert or verify)"
+    note: "Verify the expected result with assertEquals or assertThat. A test that checks nothing will not fail when things break."
+
+  mnt-test-004-ts-focused-test:
+    message: ".only is left in place (other tests stop running)"
+    note: "Remove .only."
+  mnt-test-004-ts-skipped-test:
+    message: "A test is skipped"
+    note: "Fix it or delete it. If you keep it, write the reason and a deadline (issue number) in a comment."
+  mnt-test-004-py-skip-without-reason:
+    message: "A pytest.mark.skip without a reason"
+    note: "Write a reason, as in @pytest.mark.skip(reason=\"...\"). For conditional skips, use skipif."
+  mnt-test-004-py-sleep-in-test:
+    message: "Sleeps inside a test"
+    note: "Tests that depend on time are slow and fail intermittently. Replace the clock (for example with freezegun), and for async processing use a mechanism that waits for completion."
+  mnt-test-004-rs-ignore-without-reason:
+    message: "A #[ignore] without a reason"
+    note: "Write a reason, as in #[ignore = \"reason\"]. Also write a deadline (issue number) for fixing it."
+  mnt-test-004-rs-sleep-in-test:
+    message: "Sleeps inside a test"
+    note: "Tests that depend on time are slow and fail intermittently. Replace the clock (such as tokio::time::pause), and for async work use a mechanism that waits for completion (such as channels or join)."
+  mnt-test-004-go-skip-without-reason:
+    message: "A t.Skip or t.SkipNow without a reason"
+    note: "Write a reason, as in t.Skip(\"reason\"). Also write a deadline (issue number) for fixing it."
+  mnt-test-004-go-sleep-in-test:
+    message: "Sleeps inside a test"
+    note: "Tests that depend on time are slow and fail intermittently. Replace the clock (such as passing the clock as an argument), and for async work use a mechanism that waits for completion (such as channels or sync.WaitGroup)."
+  mnt-test-004-java-disabled-without-reason:
+    message: "A @Disabled or @Ignore without a reason"
+    note: "Write a reason, as in @Disabled(\"reason\"). Also write a deadline (issue number) for fixing it."
+  mnt-test-004-java-sleep-in-test:
+    message: "Sleeps inside a test"
+    note: "Tests that depend on time are slow and fail intermittently. Replace the Clock, and for async work use a mechanism that waits for completion (such as Awaitility)."
+
+  mnt-todo-009-ts-untracked-todo:
+    message: "TODO / FIXME without an owner or issue number"
+    note: "Write who will fix it and under which issue, as in TODO(name): or TODO #123. A TODO that is not tracked will not be fixed."
+  mnt-todo-009-py-untracked-todo:
+    message: "TODO / FIXME without an owner or issue number"
+    note: "Write who will fix it and under which issue, as in TODO(name): or TODO #123. A TODO that is not tracked will not be fixed."
+  mnt-todo-009-rs-untracked-todo:
+    message: "TODO / FIXME without an owner or issue number"
+    note: "Write who will fix it and under which issue, as in TODO(name): or TODO #123. A TODO that is not tracked will not be fixed."
+  mnt-todo-009-go-untracked-todo:
+    message: "TODO / FIXME without an owner or issue number"
+    note: "Write who will fix it and under which issue, as in TODO(name): or TODO #123. A TODO that is not tracked will not be fixed."
+  mnt-todo-009-java-untracked-todo:
+    message: "TODO / FIXME without an owner or issue number"
+    note: "Write who will fix it and under which issue, as in TODO(name): or TODO #123. A TODO that is not tracked will not be fixed."
+
+  mnt-type-006-ts-any:
+    message: "Uses any"
+    note: "Receive values whose type is unknown as unknown, and narrow them with a schema or a type guard. any disables type checking for everything downstream."
+  mnt-type-006-py-public-no-return-type:
+    message: "A public function has no return type annotation"
+    note: "Write a return type annotation with ->. Callers can know the shape of the return value without reading the implementation."
+  mnt-type-006-rs-dyn-any:
+    message: "Erases types with dyn Any"
+    note: "Express the possible types with an enum or a trait. With dyn Any, type errors cannot be detected until a downcast fails."
+  mnt-type-006-go-empty-interface:
+    message: "Uses interface{} or any in the arguments or return values of a public function"
+    note: "Use a concrete type, an interface with only the methods needed, or a type parameter (generics). With any, type errors cannot be detected until a type assertion fails."
+  mnt-type-006-java-raw-type:
+    message: "Uses a raw generic type without type arguments"
+    note: "Write type arguments, as in List<String> (with new you can write new ArrayList<>()). A raw type disables type checking downstream."

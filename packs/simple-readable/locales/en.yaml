@@ -1,0 +1,408 @@
+# English text for the "simple-readable" pack. Missing entries fall back to the Japanese source.
+pack:
+  name: "Simple and readable"
+  description: "Write code that a first-time reader can understand by reading it from top to bottom."
+  values: ["Short functions", "Shallow nesting", "Names that explain themselves", "Plain, straightforward code", "No unnecessary abstraction"]
+  suited_for:
+    - "Small teams that need to build products and prototypes quickly"
+    - "Teams where members change often"
+    - "Learning projects and internal tools"
+  tradeoffs:
+    - "Extension points are not built in advance, so large changes may require restructuring the code."
+    - "Abstraction is deferred. Once the codebase grows, consider adding the maintainability and long-term operation style as a secondary style."
+  enforcement:
+    block: "None (this pack has no mandatory principles)"
+    warn: "Every violation is reported to the AI. Violations with severity info are only listed in the work report."
+    allow_inline: "A place that has a comment giving the reason (torus-allow <ID>: reason) is listed as an exception in the audit."
+  verification:
+    rule_tests: "All 67 static rules pass their test cases (examples that must be flagged and examples that must not be flagged) with ast-grep 0.45.3."
+    effect: "Not evaluated (to be measured after an evaluation mechanism is built)"
+    evidence: "References only to matching rules in existing tools such as ESLint and Pylint. Evidence from repositories will be added in Phase 3."
+
+principles:
+  SIM-ABS-010:
+    validation: "Not evaluated"
+    title: "Add an abstraction only after the need appears twice"
+    summary: "Don't create interfaces with a single implementation or extension points that nobody uses."
+    rationale: "Abstractions built for a future often never arrive, or arrive in a shape nobody expected. Premature abstraction only adds reading and change effort."
+    not_when:
+      - "Boundaries that must be swapped out for tests (external APIs, clocks, random numbers, etc.)"
+      - "The public API of a library that is published to others"
+    checks:
+      review: "Check that you have not added a new interface, abstract class, or factory that has only one implementation. Check that you have not added unused config options, arguments, or hooks 'for the future'. Check that you have not generalized code before the same logic has appeared two or three times."
+      tests: "None"
+    example:
+      bad: "interface IUserRepository {...}; class UserRepositoryImpl implements IUserRepository {...}  // only one implementation"
+      good: "class UserRepository {...}  // extract an interface when a second implementation is needed"
+
+  SIM-CLEVER-012:
+    validation: "Not evaluated"
+    title: "Prefer plain code over clever code"
+    summary: "Don't use nested ternaries, bit-manipulation tricks, or comprehensions with two or more for clauses."
+    not_when:
+      - "Places where measurement showed that speed matters (explain the reason in a comment)"
+    rationale: "Code that is short but must be mentally expanded before it makes sense takes more time to read. Code is read far more often than it is written."
+    checks:
+      review: "Check that no line packs so much logic in that intermediate values are left without names."
+      tests: "None"
+
+  SIM-COMMENT-013:
+    validation: "Not evaluated"
+    title: "Write comments that explain why, and don't leave old code in comments"
+    summary: "Comments should explain why. Express what the code does with code and names, and delete commented-out code."
+    rationale: "A comment that only restates the code becomes false when the code changes. Reasons that cannot be read from the code, such as constraints, history, or rejected options, can only be recorded in comments."
+    checks:
+      review: "Check for comments that merely restate the code. Check that non-obvious decisions, such as workarounds or performance reasons, are explained."
+      tests: "None"
+    example:
+      bad: "// Get the user\nconst user = getUser(id)"
+      good: "// Also return deleted users (needed to show billing history)\nconst user = getUserIncludingDeleted(id)"
+
+  SIM-COND-006:
+    validation: "Not evaluated"
+    title: "Name complex conditions"
+    summary: "Split a condition that chains four or more checks into named variables or functions, one per meaningful group."
+    rationale: "A long condition has to be decoded to see what it checks. A name makes the intent readable."
+    checks:
+      review: "Check whether the same combination of conditions is written in several places."
+      tests: "If you turned the condition into a function, test it on its own with boundary values."
+
+  SIM-DEAD-009:
+    validation: "Not evaluated"
+    title: "Don't keep unused code"
+    summary: "Delete code that never runs, and unused variables and imports."
+    rationale: "Readers still have to check whether unused code is really unused. Deleted code remains in git history."
+    checks:
+      external:
+        - engine: tsc
+          rule: "noUnusedLocals / noUnusedParameters / allowUnreachableCode: false"
+        - engine: ruff
+          rule: "F401 (unused import) / F841 (unused variable)"
+      review: "Check for functions, settings, or flags left behind after their callers were removed."
+      tests: "None"
+
+  SIM-DUP-011:
+    validation: "Not evaluated"
+    title: "When the same knowledge is written in three places, consolidate it into one"
+    summary: "When the same decision or calculation appears in three places, merge it into one function or constant."
+    not_when:
+      - "Code that only looks similar but changes for different reasons (merging it would let a change to one break the other)"
+    rationale: "When the same knowledge lives in several places, every change means finding and fixing each copy, and a missed copy becomes a bug. Only merge code that changes for the same reason."
+    checks:
+      external:
+        - engine: jscpd
+          rule: "Duplicate detection (e.g. --min-lines 8)"
+      review: "Check whether the repository already contains the same logic you just wrote. Check that merging has not coupled unrelated logic."
+      tests: "Test the merged function under the conditions of each original caller."
+    example:
+      bad: "price * 1.1 is written in three places: the cart, orders, and invoices"
+      good: "Define const withTax = (price) => price * TAX_RATE in one place and call it from each of them"
+
+  SIM-ELSE-008:
+    validation: "Not evaluated"
+    title: "Don't write else after return"
+    summary: "After a return or throw, skip the else and write the rest of the code directly."
+    not_when:
+      - "Chains of else if / elif (they read as a single branch)"
+    rationale: "An else after an early exit adds an unneeded nesting level. Removing it puts the main logic at the left edge."
+    checks:
+      review: "None"
+      tests: "None"
+
+  SIM-FN-001:
+    validation: "Not evaluated"
+    title: "Keep each function to one job and keep it short"
+    summary: "Keep each function to one job, and split it into named parts once it exceeds 60 lines."
+    not_when:
+      - "Straight-line code with few branches, such as lists of settings or lookup tables"
+    rationale: "In a long function, you must hold the whole thing in mind to change any part. Splitting it into named parts lets each name serve as a summary, so there is less to read."
+    checks:
+      review: "Check for functions whose name would need 'do X and Y' to describe them (doing two or more things)."
+      tests: "Check that each split-out function can be tested on its own."
+    example:
+      bad: "function checkout() { /* validation, stock reservation, payment, and email sending: 100 lines in all */ }"
+
+  SIM-MAGIC-005:
+    validation: "Not evaluated"
+    title: "Name numbers that carry meaning"
+    summary: "Give numbers written directly in calculations, comparisons, or arguments a constant with a clear name."
+    not_when:
+      - "Numbers whose meaning is obvious, such as 0, 1, 2, 10, or 100"
+      - "Values whose meaning is clear from the object key or argument name (e.g. timeout=5)"
+    rationale: "Only the author knows what 30000 means. A name conveys the meaning, and changing the value later takes one edit."
+    checks:
+      review: "Check whether a number with the same meaning is written in several places."
+      tests: "None"
+
+  SIM-NAME-004:
+    validation: "Not evaluated"
+    title: "Use names that show what things contain"
+    summary: "Use names that say what a value holds. Avoid single letters, tmp, and names like data2."
+    not_when:
+      - "Loop indexes (i, j, k), coordinates (x, y, z), and arguments of very short lambdas"
+    rationale: "A name is the first explanation a reader gets. A vague name forces them to scroll back to the definition."
+    checks:
+      review: "Check that function names match what the function does (for example, a function named get that writes data). Check that names that need a unit (ms / sec) include it."
+      tests: "None"
+
+  SIM-NEG-007:
+    validation: "Not evaluated"
+    title: "Name booleans in the positive form"
+    summary: "Name booleans in a positive form such as isEnabled, and avoid names such as isNot..."
+    rationale: "A negative name becomes a double negative when combined with negation, which leads to misreading."
+    checks:
+      review: "Check for conditions that become double negatives (!isNotX, not is_not_x)."
+      tests: "None"
+
+  SIM-NEST-002:
+    validation: "Not evaluated"
+    title: "Keep nesting shallow and exit early for exceptional cases"
+    summary: "Limit control-flow nesting to three levels. When a condition is not met, exit early with return or continue."
+    rationale: "Deep nesting forces readers to remember which conditions they are inside. Exiting exceptional cases first keeps the main logic at the left edge."
+    checks:
+      review: "Check whether the main logic is written inside an if even though an early return would make it shallower."
+      tests: "None (behavior does not change)"
+
+  SIM-PARAM-003:
+    validation: "Not evaluated"
+    title: "Keep arguments few, and group them by name when there are many"
+    summary: "Allow at most four arguments. Beyond that, group them into an object or dataclass."
+    not_when:
+      - "Constructors injected by a DI container (TypeScript constructors are not checked)"
+    rationale: "With many arguments, callers easily mix up the order and cannot tell what each value is. Grouping them by name makes the call readable on its own."
+    checks:
+      review: "Check whether the same set of arguments is passed to several functions (a candidate for a single type)."
+      tests: "None"
+
+  SIM-SCOPE-015:
+    validation: "Not evaluated"
+    title: "Keep variable scope narrow and don't shadow built-in names"
+    summary: "Avoid var and use const by default. Don't name variables after built-ins such as list, id, or type."
+    rationale: "A variable with wide scope, or one that is reassigned, forces readers to track where its value changes. Shadowing a built-in name causes surprising bugs when the built-in is used later."
+    checks:
+      review: "Check whether a variable is declared well before the place where it is used."
+      tests: "None"
+
+  SIM-STD-014:
+    validation: "Not evaluated"
+    title: "Use the plain idioms of the language and standard library"
+    summary: "Prefer for...of or enumerate over index loops, use booleans directly, and check None with is."
+    rationale: "Idioms common in a language are understood at a glance by most people. Custom styles make readers stop and verify what the code does."
+    checks:
+      review: "Check whether you wrote your own version of something the standard library already provides (date arithmetic, path handling, aggregation, etc.)."
+      tests: "None"
+
+rules:
+  sim-clever-012-ts-nested-ternary:
+    message: "Nested ternary expression"
+    note: "Rewrite it as an if statement, or as a small function with early returns."
+  sim-clever-012-ts-bit-trick:
+    message: "A bit-manipulation trick such as ~~x is used to convert a number"
+    note: "Use a function whose intent is clear from its name, such as Math.trunc(x)."
+  sim-clever-012-py-nested-conditional:
+    message: "Nested conditional expression (a if c else b)"
+    note: "Rewrite it as an if statement, or as a small function with early returns."
+  sim-clever-012-py-multi-for-comprehension:
+    message: "Comprehension uses two or more for clauses"
+    note: "Rewrite it as a regular for loop, or move the inner part into a function."
+  sim-clever-012-java-nested-ternary:
+    message: "Nested ternary expression"
+    note: "Rewrite it as an if statement, or as a small method with early returns."
+
+  sim-comment-013-ts-commented-out-code:
+    message: "Commented-out code is left in place"
+    note: "Delete old code, since it remains in git history. If there is a reason to keep it, write that reason in prose."
+  sim-comment-013-py-commented-out-code:
+    message: "Commented-out code is left in place"
+    note: "Delete old code, since it remains in git history. If there is a reason to keep it, write that reason in prose."
+  sim-comment-013-rs-commented-out-code:
+    message: "Commented-out code is left in place"
+    note: "Delete old code, since it remains in git history. If there is a reason to keep it, write that reason in prose."
+  sim-comment-013-go-commented-out-code:
+    message: "Commented-out code is left in place"
+    note: "Delete old code, since it remains in git history. If there is a reason to keep it, write that reason in prose."
+  sim-comment-013-java-commented-out-code:
+    message: "Commented-out code is left in place"
+    note: "Delete old code, since it remains in git history. If there is a reason to keep it, write that reason in prose."
+
+  sim-cond-006-ts-complex-condition:
+    message: "A condition chains three or more && / || operators"
+    note: "Name each group of conditions, for example: const canCheckout = isLoggedIn && hasItems."
+  sim-cond-006-py-complex-condition:
+    message: "A condition chains three or more and / or operators"
+    note: "Name each group of conditions, for example: can_checkout = is_logged_in and has_items."
+  sim-cond-006-rs-complex-condition:
+    message: "A condition chains three or more && / || operators"
+    note: "Name each group of conditions, for example: let can_checkout = is_logged_in && has_items;"
+  sim-cond-006-go-complex-condition:
+    message: "A condition chains three or more && / || operators"
+    note: "Name each group of conditions, for example: canCheckout := isLoggedIn && hasItems"
+  sim-cond-006-java-complex-condition:
+    message: "A condition chains three or more && / || operators"
+    note: "Name each group of conditions, for example: boolean canCheckout = isLoggedIn && hasItems;"
+
+  sim-dead-009-ts-unreachable:
+    message: "Code that never runs follows a return, throw, break, or continue"
+    note: "Delete the unreachable code."
+  sim-dead-009-py-unreachable:
+    message: "Code that never runs follows a return, raise, break, or continue"
+    note: "Delete the unreachable code."
+  sim-dead-009-rs-unreachable:
+    message: "Code that never runs follows a return, break, continue, or panic!"
+    note: "Delete the unreachable code."
+  sim-dead-009-go-unreachable:
+    message: "Code that never runs follows a return, break, continue, or panic"
+    note: "Delete the unreachable code."
+
+  sim-else-008-ts-else-after-return:
+    message: "An else follows a return or throw"
+    note: "Remove the else and put its contents after the if. This makes the nesting one level shallower."
+  sim-else-008-py-else-after-return:
+    message: "An else follows a return or raise"
+    note: "Remove the else and put its contents after the if. This makes the nesting one level shallower."
+  sim-else-008-rs-else-after-return:
+    message: "An else follows a return"
+    note: "Remove the else and put its contents after the if. This makes the nesting one level shallower."
+  sim-else-008-go-else-after-return:
+    message: "An else follows a return"
+    note: "Remove the else and put its contents after the if. This makes the nesting one level shallower."
+  sim-else-008-java-else-after-return:
+    message: "An else follows a return or throw"
+    note: "Remove the else and put its contents after the if. This makes the nesting one level shallower."
+
+  sim-fn-001-ts-long-function:
+    message: "Function is longer than 60 lines"
+    note: "Split it into smaller named functions, each covering one meaningful part, so that each function does only one thing."
+  sim-fn-001-py-long-function:
+    message: "Function is longer than 60 lines"
+    note: "Split it into smaller named functions, each covering one meaningful part, so that each function does only one thing."
+  sim-fn-001-rs-long-function:
+    message: "Function is longer than 60 lines"
+    note: "Split it into smaller named functions, each covering one meaningful part, so that each function does only one thing."
+  sim-fn-001-go-long-function:
+    message: "Function is longer than 60 lines"
+    note: "Split it into smaller named functions, each covering one meaningful part, so that each function does only one thing."
+  sim-fn-001-java-long-function:
+    message: "Method is longer than 60 lines"
+    note: "Split it into smaller named methods, each covering one meaningful part, so that each method does only one thing."
+
+  sim-magic-005-ts-magic-number:
+    message: "An unexplained number (magic number) is written directly in a calculation, comparison, or argument"
+    note: "Replace it with a constant whose name explains it, for example: const SESSION_TIMEOUT_MS = 30_000."
+  sim-magic-005-py-magic-number:
+    message: "An unexplained number (magic number) is written directly in a calculation, comparison, or argument"
+    note: "Replace it with a constant whose name explains it, for example: SESSION_TIMEOUT_SEC = 30."
+  sim-magic-005-rs-magic-number:
+    message: "An unexplained number (magic number) is written directly in a calculation, comparison, or argument"
+    note: "Replace it with a constant whose name explains it, for example: const SESSION_TIMEOUT_SECS: u64 = 30 * 60;"
+  sim-magic-005-go-magic-number:
+    message: "An unexplained number (magic number) is written directly in a calculation, comparison, or argument"
+    note: "Replace it with a constant whose name explains it, for example: const sessionTimeout = 30 * time.Minute"
+  sim-magic-005-java-magic-number:
+    message: "An unexplained number (magic number) is written directly in a calculation, comparison, or argument"
+    note: "Replace it with a constant whose name explains it, for example: static final long SESSION_TIMEOUT_MS = 30 * 60 * 1000;"
+
+  sim-name-004-ts-vague-name:
+    message: "The variable name does not say what it holds (single letter, tmp, foo, data2, etc.)"
+    note: "Use a name that says what the variable holds. Loop indexes (i, j, k) and coordinates (x, y) can stay as they are."
+  sim-name-004-py-vague-name:
+    message: "The variable name does not say what it holds (single letter, tmp, foo, data2, etc.)"
+    note: "Use a name that says what the variable holds. Loop indexes (i, j, k) and coordinates (x, y) can stay as they are."
+  sim-name-004-rs-vague-name:
+    message: "The variable name does not say what it holds (single letter, tmp, foo, data2, etc.)"
+    note: "Use a name that says what the variable holds. Loop indexes (i, j, k) and coordinates (x, y) can stay as they are."
+  sim-name-004-go-vague-name:
+    message: "The variable name does not say what it holds (tmp, foo, data2, etc.)"
+    note: "Use a name that says what the variable holds. Single-letter names used in a narrow scope are fine, following Go convention."
+  sim-name-004-java-vague-name:
+    message: "The variable name does not say what it holds (single letter, tmp, foo, data2, etc.)"
+    note: "Use a name that says what the variable holds. Loop indexes (i, j, k) and coordinates (x, y) can stay as they are."
+
+  sim-neg-007-ts-negative-name:
+    message: "A boolean name is in negative form (isNot..., hasNo...)"
+    note: "Use a positive name such as isEnabled. A negative name leads to double negatives like !isNotReady."
+  sim-neg-007-py-negative-name:
+    message: "A boolean name is in negative form (is_not_..., has_no_...)"
+    note: "Use a positive name such as is_enabled. A negative name leads to double negatives like not is_not_ready."
+  sim-neg-007-rs-negative-name:
+    message: "A boolean name is in negative form (is_not_..., has_no_...)"
+    note: "Use a positive name such as is_enabled. A negative name leads to double negatives like !is_not_ready."
+  sim-neg-007-go-negative-name:
+    message: "A boolean name is in negative form (isNot..., hasNo...)"
+    note: "Use a positive name such as isEnabled. A negative name leads to double negatives like !isNotReady."
+  sim-neg-007-java-negative-name:
+    message: "A boolean name is in negative form (isNot..., hasNo...)"
+    note: "Use a positive name such as isEnabled. A negative name leads to double negatives like !isNotReady."
+
+  sim-nest-002-ts-deep-nesting:
+    message: "Control-flow statements (if / for / while / switch) are nested four or more levels deep"
+    note: "Exit early with return or continue when a condition is not met, or move the inner part into a function."
+  sim-nest-002-py-deep-nesting:
+    message: "Control-flow statements (if / for / while) are nested four or more levels deep"
+    note: "Exit early with return or continue when a condition is not met, or move the inner part into a function."
+  sim-nest-002-rs-deep-nesting:
+    message: "Control-flow expressions (if / for / while / loop / match) are nested four or more levels deep"
+    note: "Exit early with return or continue when a condition is not met, or move the inner part into a function."
+  sim-nest-002-go-deep-nesting:
+    message: "Control-flow statements (if / for / switch / select) are nested four or more levels deep"
+    note: "Exit early with return or continue when a condition is not met, or move the inner part into a function."
+  sim-nest-002-java-deep-nesting:
+    message: "Control-flow statements (if / for / while / switch) are nested four or more levels deep"
+    note: "Exit early with return or continue when a condition is not met, or move the inner part into a method."
+
+  sim-param-003-ts-many-params:
+    message: "The function has five or more parameters"
+    note: "Group the related parameters into one object and let callers pass them by name."
+  sim-param-003-py-many-params:
+    message: "The function has five or more parameters (not counting self / cls)"
+    note: "Group the related parameters into a dataclass or similar, or make them keyword-only (after *,)."
+  sim-param-003-rs-many-params:
+    message: "The function has five or more parameters (not counting self)"
+    note: "Group the related parameters into one struct."
+  sim-param-003-go-many-params:
+    message: "The function has five or more parameters"
+    note: "Group the related parameters into one struct."
+  sim-param-003-java-many-params:
+    message: "The method has five or more parameters"
+    note: "Group the related parameters into one class, such as a record."
+
+  sim-scope-015-ts-var:
+    message: "A variable is declared with var"
+    note: "Use const if it is not reassigned, or let if it is. var extends the variable's scope to the whole function."
+  sim-scope-015-py-shadow-builtin:
+    message: "A built-in name (list / id / type, etc.) is used as a variable name"
+    note: "This hides the built-in function and confuses readers. Use a descriptive name such as items or user_id."
+  sim-scope-015-go-shadow-builtin:
+    message: "A built-in name (len / new / string / error, etc.) is used as a variable name"
+    note: "This hides the built-in function or type and confuses readers. Use a descriptive name such as length or count."
+
+  sim-std-014-ts-index-loop:
+    message: "The loop walks an array by index"
+    note: "Use for...of, or map / filter / reduce. If you need the index, use arr.entries()."
+  sim-std-014-ts-bool-compare:
+    message: "A boolean is compared with true / false"
+    note: "Use the value directly, for example: if (isReady) or if (!isReady)."
+  sim-std-014-py-range-len:
+    message: "The loop walks the items with range(len(x))"
+    note: "Use for item in x, or for i, item in enumerate(x) if you need the index."
+  sim-std-014-py-none-bool-compare:
+    message: "None / True / False is compared with == / !="
+    note: "Check None with is None / is not None, and use booleans directly, for example: if flag:."
+  sim-std-014-rs-index-loop:
+    message: "The loop walks an array by index"
+    note: "Use for item in &items, or items.iter().enumerate() if you need the index."
+  sim-std-014-rs-bool-compare:
+    message: "A boolean is compared with true / false"
+    note: "Use the value directly, for example: if is_ready or if !is_ready."
+  sim-std-014-go-index-loop:
+    message: "The loop walks a slice by index"
+    note: "Use for _, item := range items, or for i, item := range items if you need the index."
+  sim-std-014-go-bool-compare:
+    message: "A boolean is compared with true / false"
+    note: "Use the value directly, for example: if isReady or if !isReady."
+  sim-std-014-java-index-loop:
+    message: "The loop walks a list or array by index"
+    note: "Use an enhanced for statement (for (Item item : items)), or the Stream map / filter methods."
+  sim-std-014-java-bool-compare:
+    message: "A boolean is compared with true / false"
+    note: "Use the value directly, for example: if (isReady) or if (!isReady)."

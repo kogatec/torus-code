@@ -1,0 +1,107 @@
+pack:
+  name: Fintech and Web3 field pack
+  description: Stops the coding habits that cause incidents in payments and on-chain code (double payments, rounding errors, blind re-sends, success before confirmation)
+  values: [Prevent double execution, Exact amounts, Check state before re-sending, Success only after confirmation]
+  suited_for:
+    - Backends that handle transfers, payments, or orders
+    - Services that send transactions to Solana or EVM chains
+    - Exchange, wallet, and stablecoin tooling
+  tradeoffs:
+    - Storing idempotency keys and checking state after a send adds code and steps
+    - Amounts must be held as integer minor units or Decimal, which may require changing existing types
+  enforcement:
+    block: When the principle is mandatory and the rule severity is error, the work cannot proceed until it is fixed
+    warn: Other violations are reported to the AI but do not block
+    allow_inline: 'A comment with a reason (torus-allow <principle ID>: reason) turns the spot into an exception that is listed in the audit'
+  verification:
+    rule_tests: All static rules pass their test cases (code that must be flagged and code that must not)
+    effect: Not evaluated
+    evidence: First-release template. Grounding in real incident reports is still to come
+principles:
+  FIN-IDEM-001:
+    title: Attach an idempotency key to transfer, payment, and order calls
+    summary: Attach an idempotency key (Idempotency-Key) to every transfer, payment, or order API call
+    rationale: >
+      Network failures and re-runs can execute the same transfer or payment twice.
+      With an idempotency key, the other side executes the same request only once.
+    not_when:
+      - A throwaway script that only uses test-mode keys
+    checks:
+      review: >
+        The check looks for idempotencyKey (idempotency_key). Calls that pass the options as a variable are also flagged; write the key inline or add an exception with a reason.
+        Is the key unique per request and identical on retry (not regenerated for each attempt)?
+        Do direct POSTs through fetch or axios to transfer endpoints also carry the header?
+      tests: Calling twice with the same idempotency key executes exactly once
+  FIN-MONEY-002:
+    title: Do not handle money as floating point
+    summary: Hold amounts as integer minor units or Decimal; do not turn them into numbers with parseFloat, Number, unary +, or float
+    rationale: >
+      Floating point drifts (0.1 + 0.2). Errors in amounts accumulate until the books no longer balance.
+      Large values such as token base units also exceed the precision of Number (2^53).
+    not_when:
+      - Display-only rounding (when toFixed only builds a label for the screen, write a torus-allow with the reason)
+    checks:
+      review: Are amounts stored, compared, and summed as integer minor units (cents, lamports, wei) or Decimal / BigInt?
+      tests: Check that calculations stay exact for amounts like 0.1 + 0.2 and for amounts above 2^53
+  W3-RETRY-003:
+    title: After a failed transaction send, check state before re-sending
+    summary: Even if a send fails, do not re-send the same content without checking the signature, nonce, or blockhash state
+    rationale: >
+      An RPC failure does not always mean the transaction was not sent. Only the response may have been lost while the transaction executed.
+      Re-sending without checking causes a double transfer.
+    not_when: []
+    checks:
+      review: >
+        Before re-sending, is the signature (txid) status or the nonce checked? Is the re-send made only after the blockhash has expired?
+        The check finds re-sends in catch, .catch(), and retry loops (loops that mention attempt, retry, and the like) where no state check comes before the re-send
+      tests: Even when the send response is lost, the transaction executes only once
+  W3-CONFIRM-004:
+    title: Wait for confirmation before treating it as success
+    summary: Treat a transaction as successful only after it is confirmed
+    rationale: >
+      A transaction that was accepted for sending can still fail or be rolled back.
+      Treating it as successful before confirmation leads to incidents such as delivering goods against a payment that never arrived.
+    not_when: []
+    checks:
+      review: Is success decided only after the required finality (confirmed or finalized on Solana, the required confirmations on EVM)? Is the receipt status checked?
+      tests: Using a transaction that fails after sending, check that it is not treated as success
+rules:
+  fin-idem-001-ts-missing-key:
+    message: This transfer or payment create call has no idempotency key
+    note: Pass idempotencyKey in the options (second argument). Other options such as stripeAccount are not enough. The key must be unique per request and the same on retry (for example the order ID).
+  fin-idem-001-py-missing-key:
+    message: This transfer or payment create call has no idempotency key
+    note: Pass idempotency_key=. Other arguments such as stripe_account= are not enough. The key must be unique per request and the same on retry (for example the order ID).
+  fin-money-002-ts-parsefloat:
+    message: An amount is converted with parseFloat, Number, or unary + (floating-point error)
+    note: Hold amounts as BigInt integer minor units (cents, lamports, wei) or with a Decimal library. For string amounts, split at the decimal point into an integer or pass the string to Decimal.
+  fin-money-002-ts-tofixed:
+    message: An amount is rounded with toFixed (floating-point error)
+    note: "For calculation, use integer minor units or Decimal. If it only builds a string for the screen, you can make it an exception with torus-allow FIN-MONEY-002: reason."
+  fin-money-002-py-float:
+    message: An amount is converted to float (floating-point error)
+    note: Hold amounts as decimal.Decimal or integer minor units (cents, lamports, wei). Build from a string with Decimal("12.34").
+  w3-retry-003-ts-resend-in-catch:
+    message: The catch that handles a send failure re-sends the transaction without checking its state
+    note: A failed send may still have executed. Before re-sending, check one of the signature (getSignatureStatus and similar), the receipt, or the nonce. The check must come before the re-send.
+  w3-retry-003-ts-resend-in-promise-catch:
+    message: The .catch() callback re-sends the transaction without checking its state
+    note: A failed send may still have executed. Before re-sending, check one of the signature (getSignatureStatus and similar), the receipt, or the nonce. The check must come before the re-send.
+  w3-retry-003-ts-retry-loop:
+    message: A retry loop sends the transaction again without checking its state
+    note: A failed send may still have executed. Inside the loop, check one of the signature (getSignatureStatus and similar), the receipt, or the nonce before moving on to the next send.
+  w3-retry-003-py-resend-in-catch:
+    message: The except that handles a send failure re-sends the transaction without checking its state
+    note: A failed send may still have executed. Before re-sending, check one of the signature (get_signature_statuses and similar), the receipt, or the nonce. The check must come before the re-send.
+  w3-retry-003-py-retry-loop:
+    message: A retry loop sends the transaction again without checking its state
+    note: A failed send may still have executed. Inside the loop, check one of the signature (get_signature_statuses and similar), the receipt, or the nonce before moving on to the next send.
+  w3-confirm-004-ts-discarded-send:
+    message: The result of sending a transaction is discarded (confirmation cannot be awaited)
+    note: Keep the return value (signature or transaction response) and wait for confirmation with confirmTransaction, wait(), or similar before treating it as success.
+  w3-confirm-004-ts-processed-commitment:
+    message: The commitment is processed (it can be rolled back)
+    note: Use confirmed or finalized as the finality level before treating a transaction as successful.
+  w3-confirm-004-py-discarded-send:
+    message: The result of sending a transaction is discarded (confirmation cannot be awaited)
+    note: Keep the return value (signature or hash) and wait with wait_for_transaction_receipt or confirm_transaction before treating it as success.

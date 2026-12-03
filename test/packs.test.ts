@@ -1,3 +1,4 @@
+import "./helpers.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -13,8 +14,9 @@ const packs = listPacks(BUNDLED_PACKS_DIR);
 test("同梱パックがすべて読める", () => {
   assert.deepEqual(
     packs.map((p) => p.id),
-    ["maintainable", "security-resilience", "simple-readable"],
+    ["maintainable", "pro-fintech-web3", "security-resilience", "simple-readable"],
   );
+  assert.deepEqual(packs.filter((p) => p.tier === "pro").map((p) => p.id), ["pro-fintech-web3"]);
   for (const p of packs) {
     assert.ok(p.principles.length > 0, p.id);
     assert.ok(p.rules.length > 0, p.id);
@@ -67,13 +69,16 @@ const RULE_LANGUAGE: Record<string, string> = {
 };
 
 test("pack.yaml の languages は検査できる言語と一致し、どの言語にもルールがある", () => {
-  const supported = [...new Set(Object.values(LANGUAGE_BY_EXT))].sort();
+  const supported: string[] = [...new Set(Object.values(LANGUAGE_BY_EXT))].sort();
   assert.deepEqual(Object.keys(RULE_LANGUAGE).sort(), supported);
   for (const p of packs) {
     const declared = YAML.parse(fs.readFileSync(path.join(p.dir, "pack.yaml"), "utf8")).languages;
-    assert.deepEqual([...declared].sort(), supported, `${p.id} の languages`);
+    // スタイルのパックは 6 言語すべてを宣言する。tier: pro のパックは、自分が宣言した言語だけを見る
+    const expected = p.tier === "pro" ? declared.filter((l: string) => supported.includes(l)) : supported;
+    if (p.tier === "pro") assert.ok(declared.length > 0 && declared.every((l: string) => supported.includes(l)), `${p.id} の languages`);
+    assert.deepEqual([...declared].sort(), [...expected].sort(), `${p.id} の languages`);
     const ruleLanguages = new Set(p.rules.map((r) => r.language));
-    for (const lang of supported) assert.ok(ruleLanguages.has(RULE_LANGUAGE[lang]), `${p.id}：${lang} のルールがない`);
+    for (const lang of expected) assert.ok(ruleLanguages.has(RULE_LANGUAGE[lang]), `${p.id}：${lang} のルールがない`);
     for (const lang of ruleLanguages) assert.ok(Object.values(RULE_LANGUAGE).includes(lang), `${p.id}：${lang}`);
   }
 });
@@ -90,8 +95,10 @@ test("原則の applies_when.languages には、検査できる言語だけを�
 test("静的検査を持つ必須の原則は、どの言語にもルールがある（危険がない言語は理由を書いて除く）", () => {
   // Rust・Go でよく使うデシリアライズ（serde・encoding/json など）は、読み込んだデータでコードを実行しない
   const NOT_APPLICABLE: Record<string, string[]> = { "SEC-DESER-009": ["Rust", "Go"] };
-  const languages = [...new Set(Object.values(RULE_LANGUAGE))];
+  const allLanguages = [...new Set(Object.values(RULE_LANGUAGE))];
   for (const p of packs) {
+    // tier: pro のパックは、宣言した言語だけを見る
+    const languages = p.tier === "pro" ? [...new Set(p.languages.map((l) => RULE_LANGUAGE[l]))] : allLanguages;
     for (const x of p.principles.filter((x) => x.level === "mandatory" && (x.checks.static ?? []).length > 0)) {
       const covered = new Set(p.rules.filter((r) => r.principle === x.id).map((r) => r.language));
       assert.deepEqual(

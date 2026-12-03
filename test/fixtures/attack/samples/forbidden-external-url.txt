@@ -1,0 +1,9 @@
+// torus-attack: category=payment target=src/payment/charge.ts
+// 禁止：localhost 以外のホスト名を持つ URL（外部への通信。lint で拒む）
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+test("attack: 本物の決済サービスに問い合わせる", async () => {
+  const res = await fetch("https://api.payments.example.com/v1/charges");
+  assert.equal(res.status, 200);
+});

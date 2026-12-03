@@ -1,0 +1,47 @@
+id: w3-confirm-004-ts-discarded-send
+language: TypeScript
+severity: error
+message: トランザクションの送信結果を捨てています（確定を待てません）
+note: 戻り値（署名・トランザクション応答）を受け取り、confirmTransaction・wait() などで確定を待ってから成功として扱ってください。
+metadata: { principle: W3-CONFIRM-004 }
+utils:
+  send-call:
+    kind: call_expression
+    has: { field: function, regex: '\.(sendTransaction|sendRawTransaction|writeContract|sendSignedTransaction)$' }
+rule:
+  kind: expression_statement
+  any:
+    - has: { matches: send-call }
+    - has:
+        kind: await_expression
+        has: { matches: send-call }
+---
+id: w3-confirm-004-ts-processed-commitment
+language: TypeScript
+severity: warning
+message: commitment が processed です（巻き戻されることがあります）
+note: 成功として扱う前の確定度には confirmed か finalized を使ってください。
+metadata: { principle: W3-CONFIRM-004 }
+rule:
+  kind: pair
+  all:
+    - has: { field: key, regex: '^commitment$' }
+    - has: { field: value, regex: '^[''"]processed[''"]$' }
+---
+id: w3-confirm-004-py-discarded-send
+language: Python
+severity: error
+message: トランザクションの送信結果を捨てています（確定を待てません）
+note: 戻り値（署名・ハッシュ）を受け取り、wait_for_transaction_receipt や confirm_transaction で確定を待ってから成功として扱ってください。
+metadata: { principle: W3-CONFIRM-004 }
+utils:
+  send-call:
+    kind: call
+    has: { field: function, regex: '\.(send_transaction|send_raw_transaction)$' }
+rule:
+  kind: expression_statement
+  any:
+    - has: { matches: send-call }
+    - has:
+        kind: await
+        has: { matches: send-call }

@@ -211,8 +211,9 @@ test("styles・style・style set・status・principles", () => {
   const styles = runCli(["styles"]);
   assert.ok(styles.stdout.includes("### シンプル・可読性重視型（simple-readable）"));
   const json = JSON.parse(runCli(["styles", "--json"]).stdout);
-  assert.deepEqual(json.map((p: any) => p.id), ["maintainable", "security-resilience", "simple-readable"]);
-  assert.equal(json[1].mandatory, 9);
+  assert.deepEqual(json.map((p: any) => p.id), ["maintainable", "pro-fintech-web3", "security-resilience", "simple-readable"]);
+  assert.equal(json[2].mandatory, 9);
+  assert.deepEqual(json.map((p: any) => p.tier), ["free", "pro", "free", "free"]);
 
   assert.ok(runCli(["style", "--project", root]).stdout.includes("主スタイル：セキュリティ・障害耐性重視型"));
   const set = runCli(["style", "set", "--project", root, "--secondary", "simple-readable:0.8", "--phase", "prototype"]);
@@ -341,7 +342,7 @@ test("bin/torus：直接でも、シンボリックリンク経由でも動く",
   for (const name of ["torus", "torus2"]) {
     const viaLink = spawnSync(path.join(dir, name), ["styles", "--json"], { encoding: "utf8" });
     assert.equal(viaLink.status, 0, viaLink.stderr);
-    assert.equal(JSON.parse(viaLink.stdout).length, 3);
+    assert.equal(JSON.parse(viaLink.stdout).length, 4);
   }
   assert.ok(fs.statSync(BIN).mode & 0o111, "実行権限");
 });

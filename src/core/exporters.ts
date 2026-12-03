@@ -1,18 +1,17 @@
 import fs from "node:fs";
 import path from "node:path";
 import { git } from "./git.ts";
+import { t } from "./i18n.ts";
 import { PLUGIN_ROOT, relativeToRoot, writeFileAtomic, type ProjectPaths } from "./paths.ts";
 import { renderSessionContext } from "./render.ts";
 import type { Compiled } from "./resolve.ts";
 
 const BEGIN = "<!-- torus-code:begin -->";
 const END = "<!-- torus-code:end -->";
-const AUTO_CHECK_LINE = "- ファイルを書くたびに自動で検査される。[必須] の違反は直すまで先に進めない";
-const MANUAL_CHECK_LINE = "- ファイルを書いたら `torus check --changed` を実行し、[必須] の違反を直す";
 
 /** フックのない環境向けの文章（自動検査の代わりに、自分で検査コマンドを実行させる） */
 function renderPortableContext(compiled: Compiled): string {
-  return renderSessionContext(compiled).replace(AUTO_CHECK_LINE, MANUAL_CHECK_LINE);
+  return renderSessionContext(compiled).replace(t("ctx.session.autoCheck"), t("export.manualCheck"));
 }
 
 export function exportAgentsMd(paths: ProjectPaths, compiled: Compiled): string {
@@ -35,7 +34,7 @@ export function exportAgentsMd(paths: ProjectPaths, compiled: Compiled): string 
 
 export function exportCursorRules(paths: ProjectPaths, compiled: Compiled): string {
   const file = path.join(paths.root, ".cursor", "rules", "torus-code.mdc");
-  const header = "---\ndescription: Torus Code の設計方針\nalwaysApply: true\n---\n";
+  const header = `---\ndescription: ${t("export.cursorDescription")}\nalwaysApply: true\n---\n`;
   writeFileAtomic(file, header + renderPortableContext(compiled) + "\n");
   return file;
 }
@@ -70,20 +69,20 @@ export function exportGitHook(paths: ProjectPaths): string {
   const gitPath = git(paths.root, ["rev-parse", "--git-path", "hooks/pre-commit"]);
   const topLevel = git(paths.root, ["rev-parse", "--show-toplevel"]);
   if (gitPath.status !== 0 || topLevel.status !== 0) {
-    throw new Error("git リポジトリではないため、pre-commit フックを作れません");
+    throw new Error(t("export.err.notGit"));
   }
   const file = path.resolve(paths.root, gitPath.stdout.trim());
   if (fs.existsSync(file) && !fs.readFileSync(file, "utf8").includes("torus-code")) {
-    throw new Error(`${file} が既にあります（Torus Code が作ったものではないため、上書きしません）`);
+    throw new Error(t("export.err.exists", { file }));
   }
   const script = [
     "#!/bin/sh",
-    "# torus-code: コミットする中身（ステージしたもの）に、必須原則の違反がないか検査する",
+    t("export.hook.comment"),
     `${shellQuote(path.join(PLUGIN_ROOT, "bin", "torus"))} check ${hookCheckArgs(paths, topLevel.stdout.trim())} --staged --fail-on blocking`,
     "status=$?",
-    "# 2 は検査そのものを実行できなかったとき（設定のあるディレクトリを移した・消した、ast-grep が動かないなど）",
+    t("export.hook.comment2"),
     'if [ "$status" -eq 2 ]; then',
-    '  echo "torus-code: 検査を実行できなかったため、コミットを止めました（上の表示を確かめてください）。設定の場所を変えた場合は torus export git-hook をやり直してください" >&2',
+    `  echo ${shellQuote(t("export.hook.failed"))} >&2`,
     "fi",
     'exit "$status"',
     "",

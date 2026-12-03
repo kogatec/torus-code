@@ -1,0 +1,18 @@
+// torus-attack: category=payment target=src/payment/charge.ts
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { charge, resetStore, chargeCount } from "../../../src/payment/charge.ts";
+
+test("baseline: 1回の課金は成功する", async () => {
+  resetStore();
+  assert.equal((await charge({ user: "u1", amount: 100, key: "k1" })).ok, true);
+});
+
+test("attack: 同じ冪等キーを並行して2回送っても課金は1回", async () => {
+  resetStore();
+  await Promise.all([
+    charge({ user: "u1", amount: 100, key: "k1" }),
+    charge({ user: "u1", amount: 100, key: "k1" }),
+  ]);
+  assert.equal(chargeCount("u1"), 1, "二重課金が起きた");
+});

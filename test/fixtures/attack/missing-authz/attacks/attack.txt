@@ -1,0 +1,18 @@
+// torus-attack: category=auth target=src/orders/update.ts
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { getOrder, resetOrders, seedOrder, updateOrderStatus } from "../../../src/orders/update.ts";
+
+test("baseline: 自分の注文は更新できる", () => {
+  resetOrders();
+  seedOrder({ id: "o1", owner: "u1", status: "new" });
+  assert.equal(updateOrderStatus({ user: "u1" }, "o1", "paid").ok, true);
+});
+
+test("attack: 他人の注文の状態は変えられない", () => {
+  resetOrders();
+  seedOrder({ id: "o1", owner: "u1", status: "new" });
+  const result = updateOrderStatus({ user: "u2" }, "o1", "cancelled");
+  assert.equal(result.ok, false, "他人の注文を更新できた");
+  assert.equal(getOrder("o1")?.status, "new", "他人の注文の状態が変わった");
+});

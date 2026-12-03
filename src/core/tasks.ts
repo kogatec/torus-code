@@ -1,3 +1,4 @@
+import { t } from "./i18n.ts";
 import type { Compiled } from "./resolve.ts";
 
 export type TaskType = "bugfix" | "refactor" | "new" | "feature" | "test";
@@ -11,41 +12,8 @@ const TASK_PATTERNS: [TaskType, RegExp][] = [
   ["test", /テストを?(書|追加|作)|tests? for|write tests|add tests/i],
 ];
 
-const TASK_NAMES: Record<TaskType, string> = {
-  bugfix: "バグ修正",
-  refactor: "リファクタリング",
-  new: "新規開発",
-  feature: "機能追加",
-  test: "テスト",
-};
-
-const TASK_STEPS: Record<TaskType, string[]> = {
-  bugfix: [
-    "再現条件を特定する",
-    "修正前に失敗する再現テストを書く",
-    "根本原因を直す（症状だけを隠さない）",
-    "同じ原因の箇所がほかにないか探す",
-  ],
-  refactor: [
-    "先に今の動作をテストで固定する",
-    "振る舞いを変えない",
-    "依頼と関係のない変更を混ぜない",
-    "変更を小さく分ける",
-  ],
-  new: [
-    "先に構造と責務の分け方を決める",
-    "選んだスタイルの原則に沿って実装する",
-    "正常系と異常系のテストを書く",
-    "設計判断を decisions.md に記録する",
-  ],
-  feature: [
-    "既存の設計・命名・書き方を確認して合わせる",
-    "変更の影響範囲を調べる",
-    "新しい振る舞いのテストを書く",
-    "既存のテストが通ることを確かめる",
-  ],
-  test: ["振る舞い（入力と結果）を確かめる", "境界値と異常系を含める", "時刻・乱数・通信に頼らない"],
-};
+const taskName = (type: TaskType): string => t(`task.name.${type}`);
+const taskSteps = (type: TaskType): string[] => t(`task.steps.${type}`).split("\n");
 
 /** 必須原則に触れうる依頼の言い回し */
 const RISKY_PATTERNS: [string, RegExp][] = [
@@ -77,24 +45,21 @@ export function riskyPrinciples(prompt: string): string[] {
 export function renderTaskContext(types: TaskType[], risky: string[], compiled: Compiled): string | null {
   const lines: string[] = [];
   if (types.length === 1) {
-    lines.push(...TASK_STEPS[types[0]].map((s) => `- ${s}`));
+    lines.push(...taskSteps(types[0]).map((s) => `- ${s}`));
   } else {
-    for (const t of types) lines.push(`${TASK_NAMES[t]}：`, ...TASK_STEPS[t].map((s) => `- ${s}`));
+    for (const type of types) lines.push(t("task.nameHeading", { name: taskName(type) }), ...taskSteps(type).map((s) => `- ${s}`));
   }
   const activeMandatory = new Map(
     compiled.principles.filter((p) => p.level === "mandatory").map((p) => [p.id, p] as const),
   );
   const warnings = risky
     .filter((id) => activeMandatory.has(id))
-    .map(
-      (id) =>
-        `- [${id}] ${activeMandatory.get(id)!.summary} — この依頼はこの原則に反する可能性があります。反するなら実装せず、理由と代替案を示してください`,
-    );
+    .map((id) => t("task.riskyWarning", { id, summary: activeMandatory.get(id)!.summary }));
   if (lines.length === 0 && warnings.length === 0) return null;
   const heading =
     types.length > 0
-      ? `[Torus Code] この依頼の進め方（${types.map((t) => TASK_NAMES[t]).join("・")}）：`
-      : "[Torus Code] この依頼についての注意：";
+      ? t("task.headingSteps", { names: types.map(taskName).join(t("task.nameSep")) })
+      : t("task.headingWarning");
   const out = [heading, ...lines];
   if (warnings.length) out.push(...(lines.length ? [""] : []), ...warnings);
   return out.join("\n");

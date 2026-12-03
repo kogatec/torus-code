@@ -66,11 +66,39 @@ Run `bin/torus help` for all commands. Inside Claude Code, the plugin's `bin/` i
 
 | Group | Commands |
 |---|---|
-| Configuration | `init`, `styles`, `style` / `style set`, `status`, `principles`, `explain`, `update`, `lock` |
-| Checks | `check` (exits with 1 on mandatory violations by default, and with 2 when the check itself could not run; `--staged` checks only the staged content), `audit`, `review-context` |
+| Configuration | `init`, `styles`, `style` / `style set`, `status`, `principles`, `explain`, `update`, `lock`, `cloud status` |
+| Checks | `check` (exits with 1 on mandatory violations by default, and with 2 when the check itself could not run; `--staged` checks only the staged content), `audit`, `review-context`, `attack` (autonomous red team, see below) |
 | Integrations | `export agents-md` (AGENTS.md), `export cursor` (.cursor/rules), `export git-hook` (pre-commit) |
 
 The pre-commit hook checks the staged content, so untracked files and changes you have not staged do not block a commit, and a staged violation is not hidden by a fix that exists only in the working tree. If the check itself cannot run, the commit is stopped. If you exported the hook with an earlier version (which checked the working tree), run `torus export git-hook` again.
+
+## Autonomous red team (`torus-attacker`)
+
+Static checks cannot see design and business-logic holes such as tampering, double execution, missing authorization checks, and races. The `torus-attacker` subagent demonstrates them by writing **attack tests**. The CLI contains no LLM: the AI only decides what to attack and writes the tests. Choosing the material, registering, running, judging, recording, and every safety measure are done deterministically by the CLI.
+
+An attack test asserts a property that a defense must have, so a failing test means the attack worked and a passing test means it is fixed. Each file holds `baseline: ...` tests (normal use works) and `attack: ...` tests (the defended property). A fixed attack stays in `.torus/attacks/` as a regression test, so commit it.
+
+| Command | What it does |
+|---|---|
+| `torus attack [--changed] [--diff <ref>] [--json]` | Shows the material: critical areas (auth, payment, external API, DB write, crypto) in the changes, existing attacks, limits, and a test template |
+| `torus attack record --file ... --title ... --category ... --target ... --scenario ... --fix ... [--expect-defended]` | Lints the test, assigns an ID (`ATK-0001`), renames the file, and adds it to `.torus/attacks/registry.json` |
+| `torus attack run [--id ATK-xxxx] [--changed] [--json]` | Runs the tests and judges them. Exit code 0: nothing demonstrated, 1: an attack is demonstrated, 4: inconclusive, 3: refused by a safety measure, 2: usage error |
+| `torus attack status [--json]` | Lists the registry |
+| `torus attack waive <ID> --reason <text>` | A human accepts an attack (the agent never uses this) |
+
+**Judging.** A run is `exploited` only if every `baseline:` test passes and at least one `attack:` test fails with an assertion error. A syntax error, a failed baseline, a `TypeError`, a timeout, or a missing runner is `inconclusive`, never a demonstrated hole. An attack that has never been seen failing is also `inconclusive` (`never-failed`) unless it was registered with `--expect-defended`. Supported runners: TypeScript and JavaScript (Node's built-in test runner) and Python (pytest, skipped when it is not installed). Rust, Go, and Java are detected as critical areas but cannot be run yet.
+
+**When it triggers.** Set `attackMode` in `.torus/profile.yaml`:
+
+- `auto` (default): when the Stop hook sees critical areas in the work, it asks for the attacker once per session
+- `enabled`: asks once per session whenever any supported-language code changed
+- `off`: the hook neither asks nor blocks (explicit `torus attack ...` still works)
+
+The hook never runs tests; it reads the registry. It blocks finishing only while a demonstrated, unfixed attack exists (at most 2 times per attack per session, and not after 3 failed fix rounds). `TORUS_ATTACK_DISABLE=1` turns everything off.
+
+**Safety measures.** Runs are refused when `NODE_ENV`, `APP_ENV`, `ENV`, `RAILS_ENV`, `FLASK_ENV`, or `TORUS_ENV` is `production`/`prod`, or when run from inside an attack test. The test gets a fresh environment from an allow-list (`PATH`, `LANG`, `LC_ALL`, `TZ`, plus a temporary `HOME`/`TMPDIR`, `NODE_ENV=test`, `TORUS_ATTACK=1`, `CI=1`, and dead proxies); parent secrets are not passed and `.env` is never read. Commands run as an argument array without a shell, from an allow-list of executables. The test path must stay inside `.torus/attacks/tests/` (checked again with `realpath`; symlinks are refused). Each test has a time limit (20 s; `TORUS_ATTACK_TIMEOUT_MS` overrides it) and the whole process group is killed on timeout. Counts are capped (5 tests per registration, 50 active attacks, 3 rounds per session). A static lint (applied to every file in the tests folder before each run) rejects process spawning, environment reads, external URLs, writes outside the temp folder, dynamic code, forced exits, and skipped tests. The test runs with a fresh temporary working directory. The test's sha256 is stored at registration; a modified test is `inconclusive` (`test-modified`; rebuild it with `record --replace <ID>`), and a PreToolUse hook refuses Write/Edit/MultiEdit/NotebookEdit on the registry and on registered `ATK-*` tests. Judging is conservative: a non-zero exit without a failure, an incomplete TAP report, a skipped attack, or no sandbox (node without `--permission`; Python unless `TORUS_ATTACK_ALLOW_UNSANDBOXED=1`) is `inconclusive`, and an attack that was once demonstrated stays demonstrated when a re-run cannot be judged. Git status is compared before and after the run, and any change outside the tests makes the attack `inconclusive` (`tampered`).
+
+**Limits.** The lint is not complete. Isolation comes mainly from Node's permission model (read: project and temp folder, write: temp folder only, no child processes); it does not block network access (the dead proxies only make accidental calls fail fast), and Python tests are not sandboxed beyond the lint and the git status comparison. Network access is not blocked at the OS level (the permission model does not stop it, and the proxy settings only affect clients that honor them). If the registry is rewritten through Bash it cannot be protected locally, so run `torus attack run` in CI to confirm. For strong isolation, run in a container or CI. Code under test that reads its own secrets or config files is not fully contained. Keep `.torus/attacks/tests/` out of your project's own test run, or choose deliberately to adopt the tests as regression tests. The registry and scenarios describe holes, so decide what to publish before publishing a repository.
 
 ## Design styles (principle packs)
 
@@ -106,9 +134,10 @@ Checks run on ast-grep.
 
 | File | Contents | Commit it? |
 |---|---|---|
-| `profile.yaml` | Primary and secondary styles, phase, review mode, disabled principles, excluded paths | Yes |
+| `profile.yaml` | Primary and secondary styles, phase, review mode, attack mode (`attackMode`), language (`lang`), disabled principles, excluded paths | Yes |
 | `lock.json` | Versions and hashes of the packs in use | Yes |
 | `packs/` | Packs copied into the project (edit them if needed, then run `torus lock`) | Yes |
+| `attacks/` | Attack tests (`tests/`) and the attack registry (`registry.json`). They double as regression tests | Yes |
 | `decisions.md` | Records of principle conflicts and design decisions | Yes |
 | `cache/`, `ledger.jsonl`, `audit-history.jsonl` | Cache, work log, and audit history | No (ignored automatically) |
 
@@ -118,6 +147,64 @@ When an exception is truly needed, write it on that line or the line above, with
 // torus-allow SEC-INJ-003: only a fixed string is passed; no external input reaches it
 execSync(`git rev-parse ${FIXED_REF}`);
 ```
+
+## Torus Cloud (optional)
+
+Everything above works without Torus Cloud. If you use a Team plan, Torus Code can send the result of an audit or check to a webhook or to the dashboard, and it can unlock the Team packs (marked "(Team)" in `torus styles`). Nothing is ever sent unless you configure it, and no source code is ever sent (only counts per principle, the list of `torus-allow` exceptions, and project and tool information; see `cloud/contracts/`).
+
+**Where the key is sent is decided only by the environment variable `TORUS_ENDPOINT`**, never by a committed file. A pull request can change committed files, and CI runs with your `TORUS_API_KEY`; if a committed file chose the destination, a pull request could send the key anywhere.
+
+**Environment variables** (secrets and destinations live only here):
+
+| Variable | Used for |
+|---|---|
+| `TORUS_API_KEY` | License check and upload to the dashboard |
+| `TORUS_ENDPOINT` | The Torus Cloud base URL. For the dashboard it is `https://<host>/api`. No default: without it there is no license check and no upload |
+| `TORUS_WEBHOOK_SECRET` | Optional. Adds an `X-Torus-Signature: sha256=<HMAC-SHA256 of the body>` header to every webhook request |
+| the names in `url_env` | Webhook URLs (Slack incoming webhook URLs are secrets) |
+
+`TORUS_ENDPOINT` and webhook URLs must be `https://` (`http://` only for `localhost` and `127.0.0.1`), with no credentials, no query string and no fragment. Redirects are never followed.
+
+**Settings** that are not secret go in `.torus/cloud.json` (commit it with the project):
+
+```json
+{
+  "webhooks": [
+    { "url_env": "TORUS_SLACK_WEBHOOK_URL", "format": "slack", "events": ["audit.completed"] },
+    { "url_env": "TORUS_WEBHOOK_URL", "format": "json", "events": ["audit.completed", "check.completed"] }
+  ]
+}
+```
+
+- `url_env` must match `^TORUS_[A-Z0-9_]+$` and must not be `TORUS_API_KEY`, `TORUS_ENDPOINT` or `TORUS_WEBHOOK_SECRET`. A webhook whose variable is not set is skipped.
+- Any other key, including the old `endpoint`, is a configuration error.
+
+**Commands**
+
+| Command | What it does |
+|---|---|
+| `torus cloud status` | Shows the settings, `TORUS_ENDPOINT`, whether a key is set (never its value), your current plan, how long the license answer is valid, and the destinations (names only, never URLs) |
+| `torus audit` | Sends `audit.completed` when a destination is configured. `--no-report` turns this off |
+| `torus check --report` | Sends `check.completed` (meant for CI). Without `--report`, `check` sends nothing |
+
+Hooks never send anything. A failed send never changes the exit code; you get one line about it (on stderr when you pass `--json`, so the JSON on stdout stays intact). If the check itself could not run to the end, nothing is sent and you are told so.
+
+**Team packs.** To choose a pack marked `tier: pro` with `torus init` or `torus style set` (as primary or secondary), your license must include `pack:<id>`. Without it the command stops and tells you how to get access. Once a pack has been copied into `.torus/packs`, hooks, `check` and `resolve` do not ask again, so they stay fast and work offline. The Team pack that ships today (`pro-fintech-web3`) is bundled in this repository and is distributed under this repository's license, like everything else here. The license check is advisory (see below), so moving the paid packs to a private distribution is a decision for the maintainer before anything is sold.
+
+**Offline behavior.** With no `TORUS_API_KEY` or no `TORUS_ENDPOINT` you run as OSS. The license check has a 3-second timeout and is not retried. If the server cannot be reached or answers badly, the last answer is used until it expires (`.torus/cache/license.json`, which stores only a SHA-256 of the key and the endpoint, and is used only when both match); otherwise you run as OSS. If the key is rejected, you run as OSS and the cache is removed. Each send times out after 5 seconds and is attempted at most 3 times in total (the first try included). Retries happen only after network errors, 5xx, 408 and 429, and every request carries an `Idempotency-Key`. Slack has no idempotency key, so for Slack webhooks only a failure to connect is retried; a timeout or a 5xx is not. Redirects (3xx) and other 4xx answers are never retried. License gating in an open-source CLI is advisory; the paid value is enforced on the server.
+
+## Language
+
+The messages that people and AI agents read (CLI output, hook messages, the context given at session start, and the findings) can be shown in English or Japanese. The language is decided as follows, from highest priority to lowest:
+
+1. The `TORUS_LANG` environment variable (`ja` or `en`; any other value is ignored)
+2. `lang` in `.torus/profile.yaml` (`ja` or `en`; optional)
+3. The locale: `LC_ALL`, then `LC_MESSAGES`, then `LANG` (a value starting with `ja` means Japanese; any other non-empty value, including `C` and `POSIX`, means English)
+4. The default, English (`en`)
+
+Write `lang` into the profile with `torus init --lang ja|en` or `torus style set --lang ja|en`. If you do not pass it, nothing is written and the language is detected automatically. To go back to Japanese when your shell does not set a Japanese locale, add `lang: ja` to `.torus/profile.yaml` or set `TORUS_LANG=ja`. Principle IDs, command names, and option names are the same in both languages.
+
+Each pack can carry English text in `locales/en.yaml`. When the language is English, the items found there replace the Japanese ones, and anything missing stays in Japanese.
 
 ## Evaluation
 

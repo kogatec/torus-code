@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { git } from "./git.ts";
+import { t } from "./i18n.ts";
 import { languageOf, writeFileAtomic } from "./paths.ts";
 
 /** これがあれば、検査できる言語のプロジェクトとみなす */
@@ -18,14 +19,6 @@ const PROJECT_MARKERS = [
 ];
 /** 依存や生成物の置き場は、ソースを探すときに見ない（. で始まるものも見ない） */
 const SKIPPED_DIRS = new Set(["node_modules", "dist", "build", "venv", "__pycache__", "target", "vendor"]);
-
-const FIRST_RUN_OFFER = [
-  "[Torus Code] このプロジェクトは、まだ設計スタイルが設定されていません。このプロジェクトで聞くのは今回だけです。",
-  "依頼に取りかかる前に、次の順で進めてください。",
-  "1. Skill ツールで torus-code:init を呼び、その手順で主スタイル・副スタイル・段階を AskUserQuestion で聞く。最初の質問（主スタイル）の選択肢に「今は設定しない」を加える",
-  "2. 「今は設定しない」が選ばれたら、何も設定しない。あとから設定するときは /torus-code:init を使えることを一言伝える",
-  "3. 設定が済んだら（または設定しなかったら）、元の依頼を進める。設定はあとから /torus-code:style で変えられる",
-].join("\n");
 
 interface FirstRunState {
   /** プロジェクトの実パス → 初回設定を案内した時刻 */
@@ -99,5 +92,5 @@ export function takeFirstRunOffer(dir: string, home: string): string | null {
   if (state.projects[key] || !looksLikeCodeProject(key, home)) return null;
   state.projects[key] = new Date().toISOString();
   writeFileAtomic(stateFile(home), JSON.stringify(state, null, 2) + "\n");
-  return FIRST_RUN_OFFER;
+  return t("firstrun.offer");
 }

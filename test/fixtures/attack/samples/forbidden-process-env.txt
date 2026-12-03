@@ -1,0 +1,8 @@
+// torus-attack: category=payment target=src/payment/charge.ts
+// 禁止：TORUS_ATTACK 以外の環境変数の読み取り（秘密を読ませない。lint で拒む）
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+test("attack: 秘密が設定されている", () => {
+  assert.ok(process.env.STRIPE_SECRET_KEY);
+});

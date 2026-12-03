@@ -1,0 +1,24 @@
+id: W3-CONFIRM-004
+version: 0.1.0
+title: 確定を待ってから成功として扱う
+summary: トランザクションは確定（confirmation）を待ってから成功として扱う
+level: mandatory
+styles: { fintech_web3: 1.0 }
+applies_when:
+  languages: [typescript, javascript, python]
+  layers: [external_call]
+not_when: []
+rationale: >
+  送信が受け付けられても、トランザクションは失敗したり、巻き戻されたりする。
+  確定を待たずに成功として扱うと、届いていない入金に商品を渡す、といった事故になる。
+checks:
+  static: [w3-confirm-004-ts-discarded-send, w3-confirm-004-py-discarded-send, w3-confirm-004-ts-processed-commitment]
+  review: 成功の判定が、必要な確定度（Solana は confirmed か finalized、EVM は必要な確認数）を満たしてからか。レシートの status を見ているか
+  tests: 送信後に失敗するトランザクションを使い、成功として扱われないことを確かめる
+example:
+  bad: "await signer.sendTransaction(tx); markPaid(order)"
+  good: "const sent = await signer.sendTransaction(tx); const receipt = await sent.wait(2); if (receipt?.status === 1) markPaid(order)"
+tensions: [{ axis: speed, direction: less }]
+evidence: { standards: [], repos: [] }
+confidence: null
+validation: 未評価

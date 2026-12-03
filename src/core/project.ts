@@ -3,6 +3,7 @@ import path from "node:path";
 import { BUNDLED_PACKS_DIR, writeFileAtomic, type ProjectPaths } from "./paths.ts";
 import { copyPack, diffPacks, hashPackDir, listPacks, loadPack, type PackDiff } from "./packs.ts";
 import { defaultProfile, readProfile, writeProfile, type Phase, type Profile, type ReviewMode } from "./profile.ts";
+import { t, type Lang } from "./i18n.ts";
 import { compile, type Compiled } from "./resolve.ts";
 
 export const TOOL_VERSION = "0.4.0";
@@ -12,13 +13,15 @@ export interface StyleChoice {
   secondary: { pack: string; weight: number }[];
   phase?: Phase;
   review?: ReviewMode;
+  /** profile.yaml に書く言語。省略なら書かない（自動判定に任せる） */
+  lang?: Lang;
 }
 
 function assertBundled(ids: string[]): void {
   const available = new Set(listPacks(BUNDLED_PACKS_DIR).map((p) => p.id));
   for (const id of ids) {
     if (!available.has(id)) {
-      throw new Error(`パック ${id} はありません。選べるのは ${[...available].join(" / ")} です`);
+      throw new Error(t("project.err.noPack", { id, available: [...available].join(" / ") }));
     }
   }
 }
@@ -31,7 +34,7 @@ function normalizeSecondary(primary: string, secondary: Profile["secondary"]): P
   const seen = new Set<string>();
   for (const s of secondary) {
     if (seen.has(s.pack)) {
-      throw new Error(`副スタイル ${s.pack} が重複して選ばれています（--secondary の指定か、profile.yaml の secondary を直してください）`);
+      throw new Error(t("project.err.dupSecondary", { pack: s.pack }));
     }
     seen.add(s.pack);
   }
@@ -66,7 +69,7 @@ export function writeLock(paths: ProjectPaths, compiled: Compiled): void {
 /** .torus/ を作り、選んだパックの複製・設定・lock.json を書く。設定済みなら force のときだけ上書きする */
 export function initProject(paths: ProjectPaths, choice: StyleChoice, opts: { force?: boolean } = {}): Compiled {
   if (fs.existsSync(paths.profile) && !opts.force) {
-    throw new Error("既に設定されています。変更は torus style set で行ってください");
+    throw new Error(t("project.err.already"));
   }
   const secondary = normalizeSecondary(choice.primary, choice.secondary);
   const ids = selectedIds({ primary: choice.primary, secondary });
@@ -76,13 +79,11 @@ export function initProject(paths: ProjectPaths, choice: StyleChoice, opts: { fo
   const profile = defaultProfile(choice.primary, secondary);
   if (choice.phase) profile.phase = choice.phase;
   if (choice.review) profile.review = choice.review;
+  if (choice.lang) profile.lang = choice.lang;
   writeProfile(paths.profile, profile);
   writeFileAtomic(path.join(paths.torusDir, ".gitignore"), "cache/\nledger.jsonl\naudit-history.jsonl\n");
   if (!fs.existsSync(paths.decisions)) {
-    writeFileAtomic(
-      paths.decisions,
-      "# 設計判断の記録\n\n原則どうしが衝突したときや、設計を変える判断をしたときに、1行ずつ追記します。\n\n",
-    );
+    writeFileAtomic(paths.decisions, t("decisions.initial"));
   }
   const compiled = compile(paths);
   writeLock(paths, compiled);
@@ -96,6 +97,7 @@ export function setStyle(paths: ProjectPaths, change: Partial<StyleChoice>): Com
   if (change.secondary) profile.secondary = change.secondary;
   if (change.phase) profile.phase = change.phase;
   if (change.review) profile.review = change.review;
+  if (change.lang) profile.lang = change.lang;
   profile.secondary = normalizeSecondary(profile.primary, profile.secondary);
   const ids = selectedIds(profile);
   assertBundled(ids.filter((id) => !fs.existsSync(path.join(paths.packsDir, id, "pack.yaml"))));
@@ -114,19 +116,19 @@ export interface LockStatus {
 /** lock.json と、プロジェクト内のパックが食い違っていないか */
 export function checkLock(paths: ProjectPaths): LockStatus {
   const problems: string[] = [];
-  if (!fs.existsSync(paths.lock)) return { ok: false, problems: ["lock.json がありません（torus init をやり直してください）"] };
+  if (!fs.existsSync(paths.lock)) return { ok: false, problems: [t("project.lock.missing")] };
   let lock: { packs: Record<string, { version: string; hash: string }> };
   try {
     lock = JSON.parse(fs.readFileSync(paths.lock, "utf8"));
-    if (typeof lock?.packs !== "object" || lock.packs === null) throw new Error("packs がありません");
+    if (typeof lock?.packs !== "object" || lock.packs === null) throw new Error(t("project.lock.noPacks"));
   } catch (err) {
     // 壊れていても、ほかの表示（session-start の L0 や status）は止めない
-    return { ok: false, problems: [`lock.json を読めません（${(err as Error).message}）。torus lock で記録し直してください`] };
+    return { ok: false, problems: [t("project.lock.unreadable", { message: (err as Error).message })] };
   }
   for (const [id, info] of Object.entries(lock.packs)) {
     const dir = path.join(paths.packsDir, id);
-    if (!fs.existsSync(dir)) problems.push(`${id}: パックがありません`);
-    else if (hashPackDir(dir) !== info.hash) problems.push(`${id}: lock.json の記録から中身が変わっています（手で編集した場合は torus lock で記録し直してください）`);
+    if (!fs.existsSync(dir)) problems.push(t("project.lock.packMissing", { id }));
+    else if (hashPackDir(dir) !== info.hash) problems.push(t("project.lock.changed", { id }));
   }
   return { ok: problems.length === 0, problems };
 }
@@ -147,8 +149,9 @@ export function planUpdate(paths: ProjectPaths): UpdatePlan[] {
     const localDir = path.join(paths.packsDir, id);
     if (!fs.existsSync(bundledDir) || !fs.existsSync(localDir)) continue;
     if (hashPackDir(bundledDir) === hashPackDir(localDir)) continue;
-    const bundled = loadPack(bundledDir);
-    const local = loadPack(localDir);
+    // 翻訳の重なりに左右されないよう、原則の差分は元の言語（ja）で比べる
+    const bundled = loadPack(bundledDir, "ja");
+    const local = loadPack(localDir, "ja");
     plans.push({ pack: id, from: local.version, to: bundled.version, diff: diffPacks(local, bundled) });
   }
   return plans;

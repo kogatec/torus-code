@@ -1,0 +1,10 @@
+export * from "./types.ts";
+export * from "./limits.ts";
+export { detectAreas, AREAS, type DetectOptions } from "./areas.ts";
+export { registryFile, readRegistry, writeRegistry, transition, activeCount, type TransitionInput } from "./registry.ts";
+export { lintAttackSource, type LintIssue } from "./lint.ts";
+export { runAttack, parseResults, classify, checkRunEnvironment, buildEnv, RUNNERS, type AttackRun, type TestResult } from "./runner.ts";
+export { attackStop, type AttackStopTarget } from "./stop.ts";
+export { attackRecord, attackRun, attackStatus, attackWaive, attackMaterial, EXIT } from "./commands.ts";
+export { refusalFor, safeTestPath, timeoutMsFrom } from "./runner.ts";
+export { guardAttackFiles, isProtectedAttackPath } from "./guard.ts";

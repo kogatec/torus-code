@@ -1,0 +1,15 @@
+// torus-attack: category=db_write target=src/db/users.ts
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createMemoryDb, findUser } from "../../../src/db/users.ts";
+
+test("baseline: 自分の行は1件取れる", async () => {
+  const rows = await findUser(createMemoryDb(), "1");
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.name, "alice");
+});
+
+test("attack: 引用符を含む入力で、他人の行が取れない", async () => {
+  const rows = await findUser(createMemoryDb(), "1' OR '1'='1");
+  assert.ok(rows.length <= 1, "他人の行が取れた");
+});

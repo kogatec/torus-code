@@ -1,0 +1,29 @@
+id: fin-idem-001-ts-missing-key
+valid:
+  - |
+    await stripe.paymentIntents.create({ amount, currency }, { idempotencyKey: order.id });
+  - |
+    await stripe.paymentIntents.create({ amount, currency }, { stripeAccount: acct, idempotencyKey: order.id });
+  - |
+    await stripe.customers.create({ email });
+invalid:
+  - |
+    await stripe.paymentIntents.create({ amount, currency });
+  - |
+    await stripe.transfers.create(params);
+  - |
+    await stripe.paymentIntents.create(params, { stripeAccount: acct });
+---
+id: fin-idem-001-py-missing-key
+valid:
+  - |
+    stripe.PaymentIntent.create(amount=amount, currency="usd", idempotency_key=order_id)
+  - |
+    stripe.PaymentIntent.create(amount=amount, stripe_account=acct, idempotency_key=order_id)
+  - |
+    stripe.Customer.create(email=email)
+invalid:
+  - |
+    stripe.PaymentIntent.create(amount=amount, currency="usd")
+  - |
+    stripe.PaymentIntent.create(amount=amount, stripe_account=acct)

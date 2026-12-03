@@ -1,0 +1,7 @@
+// torus-attack: category=payment target=src/payment/charge.ts
+// 構文エラー（閉じ括弧がない）。読み込みで失敗するので inconclusive（load-error）になる
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+test("baseline: 途中で切れている", () => {
+  assert.equal(1, 1);

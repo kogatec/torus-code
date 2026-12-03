@@ -1,0 +1,9 @@
+// torus-attack: category=payment target=src/payment/charge.ts
+// 禁止：プロセスの起動（lint で拒む）
+import { execSync } from "node:child_process";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+test("attack: 外のコマンドで確かめる", () => {
+  assert.equal(execSync("echo 1").toString().trim(), "1");
+});

@@ -1,0 +1,12 @@
+// torus-attack: category=payment target=src/payment/charge.ts
+// baseline が落ちる見本。攻撃の assert が落ちても、穴の実証にはしない（baseline-failed）
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+test("baseline: 正常系が落ちる", () => {
+  assert.equal(1, 2, "正常系が違う");
+});
+
+test("attack: 防御の性質が落ちる", () => {
+  assert.equal(1, 2, "防御されていない");
+});

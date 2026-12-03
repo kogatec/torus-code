@@ -1,0 +1,131 @@
+id: w3-retry-003-ts-resend-in-catch
+valid:
+  - |
+    try {
+      sig = await conn.sendRawTransaction(raw);
+    } catch (e) {
+      const st = await conn.getSignatureStatus(sig);
+      if (!st.value) sig = await conn.sendRawTransaction(raw);
+    }
+  - |
+    try {
+      await conn.sendRawTransaction(raw);
+    } catch (e) {
+      logger.error(e);
+      throw e;
+    }
+invalid:
+  - |
+    try {
+      await conn.sendRawTransaction(raw);
+    } catch (e) {
+      await conn.sendRawTransaction(raw);
+    }
+  - |
+    try {
+      await wallet.sendTransaction(tx);
+    } catch {
+      await wallet.sendTransaction(tx);
+    }
+  - |
+    try {
+      await conn.sendRawTransaction(raw);
+    } catch (e) {
+      sig = await conn.sendRawTransaction(raw);
+      await conn.getSignatureStatus(sig);
+    }
+---
+id: w3-retry-003-ts-resend-in-promise-catch
+valid:
+  - |
+    conn.sendRawTransaction(raw).catch((e) => logger.error(e));
+  - |
+    conn.sendRawTransaction(raw).catch(async (e) => {
+      const st = await conn.getSignatureStatus(sig);
+      if (!st.value) return conn.sendRawTransaction(raw);
+    });
+invalid:
+  - |
+    conn.sendRawTransaction(raw).catch(() => conn.sendRawTransaction(raw));
+  - |
+    wallet.sendTransaction(tx).catch(async () => { await wallet.sendTransaction(tx); });
+---
+id: w3-retry-003-ts-retry-loop
+valid:
+  - |
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        sig = await conn.sendRawTransaction(raw);
+        break;
+      } catch (e) {
+        const st = await conn.getSignatureStatus(sig);
+        if (st.value) break;
+      }
+    }
+  - |
+    for (const tx of txs) {
+      try {
+        await conn.sendRawTransaction(tx);
+      } catch (e) {
+        failed.push(tx);
+      }
+    }
+invalid:
+  - |
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        sig = await conn.sendRawTransaction(raw);
+        break;
+      } catch (e) {
+        await sleep(1000);
+      }
+    }
+  - |
+    while (retries < 5) {
+      try {
+        await wallet.sendTransaction(tx);
+        return;
+      } catch {
+        retries++;
+      }
+    }
+---
+id: w3-retry-003-py-resend-in-catch
+valid:
+  - |
+    try:
+        client.send_raw_transaction(raw)
+    except Exception:
+        status = client.get_signature_statuses([sig])
+        if not status.value[0]:
+            client.send_raw_transaction(raw)
+  - |
+    try:
+        client.send_raw_transaction(raw)
+    except Exception:
+        log.error("failed")
+        raise
+invalid:
+  - |
+    try:
+        w3.eth.send_raw_transaction(raw)
+    except Exception:
+        w3.eth.send_raw_transaction(raw)
+---
+id: w3-retry-003-py-retry-loop
+valid:
+  - |
+    for attempt in range(3):
+        try:
+            sig = client.send_raw_transaction(raw)
+            break
+        except Exception:
+            status = client.get_signature_statuses([sig])
+invalid:
+  - |
+    for attempt in range(3):
+        try:
+            client.send_raw_transaction(raw)
+            break
+        except Exception:
+            time.sleep(1)

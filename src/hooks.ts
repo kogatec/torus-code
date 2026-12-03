@@ -1,11 +1,14 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { guardAttackFiles } from "./core/attack/guard.ts";
+import { attackStop } from "./core/attack/stop.ts";
 import { check, diffFingerprints, type CheckResult, type Finding } from "./core/checker.ts";
 import { takeFirstRunOffer } from "./core/firstrun.ts";
 import { matchesAny } from "./core/glob.ts";
 import { appendLedger } from "./core/ledger.ts";
 import { EDIT_TOOLS, firstProjectRoot, projectOfEdit, startDirs } from "./core/locate.ts";
+import { t } from "./core/i18n.ts";
 import { languageOf, projectPaths, relativeToRoot, type ProjectPaths } from "./core/paths.ts";
 import { checkLock } from "./core/project.ts";
 import { renderFileContext, renderFindingsFeedback, renderSessionContext } from "./core/render.ts";
@@ -171,13 +174,12 @@ function postToolUse(input: any, paths: ProjectPaths, compiled: Compiled, sessio
   const feedback = renderFindingsFeedback(target.rel, [...blocking, ...advisory]);
   let advisoryText = feedback.advisory;
   if (advisoryText && demoted.length) {
-    advisoryText +=
-      "\n同じ違反を3回止めたため、以後は止めません。直せない理由をユーザーに説明するか、torus-allow を書いてください";
+    advisoryText += "\n" + t("hook.demoted");
   }
   if (feedback.blocking) {
     const invalid = new Set((checked?.invalidAllows ?? []).map((f) => f.fingerprint));
     let reason = feedback.blocking;
-    if (blocking.some((b) => invalid.has(b.fingerprint))) reason += "\ntorus-allow には理由が必要です。`torus-allow ID: 理由` の形で書いてください。";
+    if (blocking.some((b) => invalid.has(b.fingerprint))) reason += "\n" + t("hook.allowNeedsReason");
     if (advisoryText) reason += "\n\n" + advisoryText;
     return { stdout: JSON.stringify({ decision: "block", reason }), exitCode: 0 };
   }
@@ -238,15 +240,23 @@ function reviewRequest(targets: StopTarget[], session: string): string | null {
   if (due.length === 0) return null;
   for (const t of due) writeMeta(t.paths, session, { ...readMeta(t.paths, session), reviewRequested: true });
   const changedLines = due.reduce((sum, t) => sum + changedLinesOf(t), 0);
-  const reason = `[Torus Code] この作業では ${changedLines} 行を変更しました。終了する前に Agent ツールで subagent_type "torus-code:torus-reviewer" を呼んでレビューを受け、必要な修正をしてから、最後に「適用した原則／検査の結果／未解決」を報告してください。`;
-  return targets.length > 1 ? `${reason}\n対象のプロジェクト：${due.map((t) => t.paths.root).join("、")}` : reason;
+  const reason = t("hook.reviewRequest", { lines: changedLines });
+  return targets.length > 1 ? `${reason}\n${t("hook.reviewProjects", { list: due.map((x) => x.paths.root).join(t("list.sep")) })}` : reason;
 }
 
-/** stopHookActive：Stop フックで止めたあとの続き（もう一度は止めない） */
+const blockWith = (reason: string): HookResult => ({ stdout: JSON.stringify({ decision: "block", reason }), exitCode: 0 });
+
+/**
+ * stopHookActive：Stop フックで止めたあとの続き。必須違反・依頼は出し直さないが、
+ * 実証された未修正の攻撃だけは（上限の範囲で）止める
+ */
 function stop(stopHookActive: boolean, dirs: string[], session: string): HookResult {
-  if (stopHookActive) return { exitCode: 0 };
   const targets = stopTargets(dirs, session);
   if (targets.length === 0) return { exitCode: 0 };
+  if (stopHookActive) {
+    const unfixed = attackStop(targets, session, true).unfixed;
+    return unfixed ? blockWith(unfixed) : { exitCode: 0 };
+  }
 
   // 複数のプロジェクトで作業したときは、どのプロジェクトのファイルか分かるように絶対パスで示す
   const shown = (t: StopTarget, file: string) => (targets.length > 1 ? path.join(t.paths.root, file) : file);
@@ -254,12 +264,15 @@ function stop(stopHookActive: boolean, dirs: string[], session: string): HookRes
     remainingViolations(t).map((f) => `- ${shown(t, f.file)}:L${f.line} [${f.principle}] ${f.message}`),
   );
   if (lines.length > 0) {
-    const reason = `[Torus Code] 終了する前に、この作業で入った必須原則の違反を直してください：\n${lines.join("\n")}`;
+    const reason = t("hook.stopViolations", { list: lines.join("\n") });
     return { stdout: JSON.stringify({ decision: "block", reason }), exitCode: 0 };
   }
 
+  const attack = attackStop(targets, session);
+  if (attack.unfixed) return blockWith(attack.unfixed);
   const review = reviewRequest(targets, session);
-  if (review) return { stdout: JSON.stringify({ decision: "block", reason: review }), exitCode: 0 };
+  const requests = [attack.request, review].filter((r): r is string => r !== null);
+  if (requests.length > 0) return blockWith(requests.join("\n\n"));
   for (const t of targets) {
     appendLedger(t.paths, { event: "stop", session, files: t.states.map((s) => s.file), changedLines: changedLinesOf(t) });
   }
@@ -270,7 +283,7 @@ function stop(stopHookActive: boolean, dirs: string[], session: string): HookRes
 function policyText(paths: ProjectPaths, compiled: Compiled): string {
   let text = renderSessionContext(compiled);
   const notes = [...compiled.warnings, ...checkLock(paths).problems];
-  if (notes.length) text += "\n\n" + notes.map((n) => `注意：${n}`).join("\n");
+  if (notes.length) text += "\n\n" + notes.map((n) => t("label.note", { text: n })).join("\n");
   return text;
 }
 
@@ -332,12 +345,8 @@ function configErrorNotice(event: string, paths: ProjectPaths, session: string, 
   const hookEventName = CONTEXT_EVENT_NAMES[event];
   if (!hookEventName || !claimPolicy(paths, session, event === "session-start")) return { exitCode: 0 };
   const reason = err instanceof Error ? err.message : String(err);
-  const text = [
-    "[Torus Code] 設定を読めないため、このセッションでは自動検査が止まっています。",
-    `理由：${reason}`,
-    "`torus status` で確認し、.torus/profile.yaml などを直してください。直すまで、ファイルを書いても検査されません。",
-  ].join("\n");
-  return { stdout: additionalContext(hookEventName, text), exitCode: 0 };
+  const message = t("hook.configError", { reason });
+  return { stdout: additionalContext(hookEventName, message), exitCode: 0 };
 }
 
 function logHookError(root: string | null, event: string, err: unknown): void {
@@ -360,6 +369,10 @@ export function runHook(event: string, input: any, env: NodeJS.ProcessEnv): Hook
     const session = typeof input.session_id === "string" && input.session_id ? input.session_id : "unknown";
     const dirs = startDirs(input, env);
     if (event === "session-start") forgetPolicies(session);
+    if (event === "pre-tool-use") {
+      const denied = guardAttackFiles(input, dirs[0] ?? process.cwd());
+      if (denied) return { stdout: denied, exitCode: 0 };
+    }
     if (event === "stop") return stop(input.stop_hook_active === true, dirs, session);
     // 編集はファイルの場所でプロジェクトを決める（セッションを始めた場所と違うプロジェクトでも検査する）
     const editing = event === "pre-tool-use" || event === "post-tool-use";

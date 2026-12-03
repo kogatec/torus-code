@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { git } from "./git.ts";
+import { t } from "./i18n.ts";
 import { matchesAny, matchesGlob } from "./glob.ts";
 import type { Severity } from "./packs.ts";
 import { languageOf, PLUGIN_ROOT, relativeToRoot, type Language, type ProjectPaths } from "./paths.ts";
@@ -202,7 +203,7 @@ function changedLinesSource(root: string, opts: CheckOptions, result: CheckResul
   const base = opts.diffBase;
   if (base === undefined) return null;
   if (git(root, ["rev-parse", "--is-inside-work-tree"]).status !== 0) {
-    result.notes.push("git リポジトリではないため差分での絞り込みをしませんでした");
+    result.notes.push(t("checker.note.notGit"));
     return null;
   }
   return (file) => changedLineRanges(root, base, file);
@@ -252,11 +253,11 @@ export function check(paths: ProjectPaths, compiled: Compiled, opts: CheckOption
   args.push(...targets);
   const run = spawnSync(astGrepBin(), args, { cwd: sourceDir, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
   if (run.error) {
-    result.errors.push(`ast-grep を実行できませんでした：${run.error.message}`);
+    result.errors.push(t("checker.err.spawn", { message: run.error.message }));
     return result;
   }
   if (run.status !== 0 && run.status !== 1) {
-    result.errors.push(`ast-grep が失敗しました（終了コード ${run.status}）：${(run.stderr ?? "").trim()}`);
+    result.errors.push(t("checker.err.failed", { status: String(run.status), stderr: (run.stderr ?? "").trim() }));
     return result;
   }
   const scanned = /scannedFileCount=(\d+)/.exec(run.stderr ?? "");

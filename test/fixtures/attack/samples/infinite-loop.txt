@@ -1,0 +1,9 @@
+// torus-attack: category=payment target=src/payment/charge.ts
+// 時間切れの見本：止まらない（制限時間で inconclusive（timeout）になる）
+import { test } from "node:test";
+
+test("baseline: 止まらない", () => {
+  while (true) {
+    // 何もしない
+  }
+});

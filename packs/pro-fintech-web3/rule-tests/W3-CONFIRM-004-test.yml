@@ -1,0 +1,34 @@
+id: w3-confirm-004-ts-discarded-send
+valid:
+  - |
+    const sent = await signer.sendTransaction(tx);
+    const receipt = await sent.wait(2);
+  - |
+    await (await signer.sendTransaction(tx)).wait();
+  - |
+    await signer.sendTransaction(tx).then((t) => t.wait());
+invalid:
+  - |
+    await signer.sendTransaction(tx);
+    markPaid(order);
+  - |
+    conn.sendRawTransaction(raw);
+---
+id: w3-confirm-004-ts-processed-commitment
+valid:
+  - |
+    const c = new Connection(url, { commitment: "confirmed" });
+invalid:
+  - |
+    const c = new Connection(url, { commitment: "processed" });
+---
+id: w3-confirm-004-py-discarded-send
+valid:
+  - |
+    tx_hash = w3.eth.send_raw_transaction(raw)
+    w3.eth.wait_for_transaction_receipt(tx_hash)
+invalid:
+  - |
+    w3.eth.send_raw_transaction(raw)
+  - |
+    await client.send_transaction(tx)

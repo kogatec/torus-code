@@ -1,0 +1,25 @@
+id: FIN-MONEY-002
+version: 0.1.0
+title: 金額を浮動小数点で扱わない
+summary: 金額は整数の最小単位か Decimal で持ち、parseFloat・Number・単項 +・float で数値にしない
+level: mandatory
+styles: { fintech_web3: 1.0 }
+applies_when:
+  languages: [typescript, javascript, python]
+  layers: [any]
+not_when:
+  - 表示専用の丸め（toFixed を画面の文字列にするだけの場合は、torus-allow で理由を書く）
+rationale: >
+  浮動小数点は 0.1 + 0.2 のように誤差が出る。金額の誤差は積み重なり、帳簿が合わなくなる。
+  大きな数（トークンの最小単位など）は Number の精度（2の53乗）も超える。
+checks:
+  static: [fin-money-002-ts-parsefloat, fin-money-002-ts-tofixed, fin-money-002-py-float]
+  review: 金額の保存・比較・合計が、整数の最小単位（cents、lamports、wei）か Decimal / BigInt になっているか
+  tests: 0.1 + 0.2 に当たる金額や、2の53乗を超える金額で、計算が正確なことを確かめる
+example:
+  bad: "const total = parseFloat(price) * qty"
+  good: "const totalCents = priceCents * BigInt(qty)"
+tensions: []
+evidence: { standards: [], repos: [] }
+confidence: null
+validation: 未評価

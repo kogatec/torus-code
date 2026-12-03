@@ -18,6 +18,12 @@ export interface SessionMeta {
   reviewRequested: boolean;
   /** このセッションで、このプロジェクトの方針（L0）か、設定を読めないことの知らせを渡したか */
   policyShown: boolean;
+  /** このセッションで攻撃役（torus-attacker）を頼んだか */
+  attackRequested: boolean;
+  /** 攻撃役の依頼・実証された攻撃での停止の回数（上限は ATTACK_LIMITS.maxRounds） */
+  attackRounds: number;
+  /** 攻撃の ID ごとに、実証された未修正の攻撃で止めた回数 */
+  attackBlocked: Record<string, number>;
   createdAt: string;
 }
 
@@ -66,7 +72,7 @@ export function listFileStates(paths: ProjectPaths, sessionId: string): FileStat
 export function readMeta(paths: ProjectPaths, sessionId: string): SessionMeta {
   const stored = readJson<Partial<SessionMeta>>(path.join(sessionDir(paths, sessionId), "meta.json"));
   // 古い版が書いた meta には policyShown がないので、既定値の上に重ねる
-  return { reviewRequested: false, policyShown: false, createdAt: new Date().toISOString(), ...(stored ?? {}) };
+  return { reviewRequested: false, policyShown: false, attackRequested: false, attackRounds: 0, attackBlocked: {}, createdAt: new Date().toISOString(), ...(stored ?? {}) };
 }
 
 export function writeMeta(paths: ProjectPaths, sessionId: string, meta: SessionMeta): void {

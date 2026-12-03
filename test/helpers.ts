@@ -6,6 +6,11 @@ import { PLUGIN_ROOT, projectPaths, type ProjectPaths } from "../src/core/paths.
 import { initProject, type StyleChoice } from "../src/core/project.ts";
 import type { Compiled } from "../src/core/resolve.ts";
 
+// 既存のテストの期待値は日本語の出力なので、外の環境（LANG・TORUS_LANG）に左右されないよう ja に固定する。
+// 子プロセスは process.env を引き継ぐので、そちらにも効く
+process.env.TORUS_LANG = "ja";
+for (const name of ["LC_ALL", "LC_MESSAGES", "LANG"]) delete process.env[name];
+
 export const CLI = path.join(PLUGIN_ROOT, "src", "cli.ts");
 export const BIN = path.join(PLUGIN_ROOT, "bin", "torus");
 

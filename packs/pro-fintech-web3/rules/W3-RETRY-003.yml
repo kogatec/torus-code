@@ -1,0 +1,100 @@
+id: w3-retry-003-ts-resend-in-catch
+language: TypeScript
+severity: error
+message: 送信の失敗を受ける catch の中で、状態を確かめずにトランザクションを再送しています
+note: 失敗しても、トランザクションは実行済みのことがあります。再送より前に署名（getSignatureStatus など）、レシート、nonce のどれかを確かめてください。
+metadata: { principle: W3-RETRY-003 }
+utils:
+  send-call:
+    kind: call_expression
+    has: { field: function, regex: '\.(sendTransaction|sendRawTransaction|sendAndConfirmTransaction|sendAndConfirmRawTransaction|sendSignedTransaction)$' }
+rule:
+  kind: catch_clause
+  all:
+    - has: { stopBy: end, matches: send-call }
+    # 状態の確認が、再送より前（本文の順で）にあるときだけ通す
+    - not: { regex: '(getSignatureStatus|getSignatureStatuses|getTransactionReceipt|getTransaction|getTransactionCount|getTransactionStatus|waitForTransactionReceipt|simulateTransaction|isBlockhashValid|getBlockHeight)[\s\S]*\.(sendTransaction|sendRawTransaction|sendAndConfirmTransaction|sendAndConfirmRawTransaction|sendSignedTransaction)' }
+---
+id: w3-retry-003-ts-resend-in-promise-catch
+language: TypeScript
+severity: error
+message: .catch() の中で、状態を確かめずにトランザクションを再送しています
+note: 失敗しても、トランザクションは実行済みのことがあります。再送より前に署名（getSignatureStatus など）、レシート、nonce のどれかを確かめてください。
+metadata: { principle: W3-RETRY-003 }
+utils:
+  send-call:
+    kind: call_expression
+    has: { field: function, regex: '\.(sendTransaction|sendRawTransaction|sendAndConfirmTransaction|sendAndConfirmRawTransaction|sendSignedTransaction)$' }
+rule:
+  kind: call_expression
+  all:
+    - has: { field: function, kind: member_expression, regex: '\.catch$' }
+    - has:
+        field: arguments
+        has: { stopBy: end, matches: send-call }
+    - not:
+        has: { field: arguments, regex: '(getSignatureStatus|getSignatureStatuses|getTransactionReceipt|getTransaction|getTransactionCount|getTransactionStatus|waitForTransactionReceipt|simulateTransaction|isBlockhashValid|getBlockHeight)[\s\S]*\.(sendTransaction|sendRawTransaction|sendAndConfirmTransaction|sendAndConfirmRawTransaction|sendSignedTransaction)' }
+---
+id: w3-retry-003-ts-retry-loop
+language: TypeScript
+severity: error
+message: 再試行のループの中で、状態を確かめずにトランザクションを送り直しています
+note: 失敗しても、トランザクションは実行済みのことがあります。ループの中で署名（getSignatureStatus など）、レシート、nonce のどれかを確かめてから、次の送信へ進んでください。
+metadata: { principle: W3-RETRY-003 }
+utils:
+  send-call:
+    kind: call_expression
+    has: { field: function, regex: '\.(sendTransaction|sendRawTransaction|sendAndConfirmTransaction|sendAndConfirmRawTransaction|sendSignedTransaction)$' }
+rule:
+  any:
+    - kind: for_statement
+    - kind: while_statement
+    - kind: do_statement
+  all:
+    - has:
+        stopBy: end
+        kind: try_statement
+        has: { stopBy: end, kind: catch_clause }
+    - has: { stopBy: end, matches: send-call }
+    # 再試行のループに見えるものだけ（複数の取引を 1 件ずつ送るループは対象にしない）
+    - regex: '(?i)(attempt|retr(y|ies)|tries|backoff)'
+    - not: { has: { stopBy: end, kind: call_expression, has: { field: function, regex: '(getSignatureStatus|getSignatureStatuses|getTransactionReceipt|getTransaction|getTransactionCount|getTransactionStatus|waitForTransactionReceipt|simulateTransaction|isBlockhashValid|getBlockHeight)$' } } }
+---
+id: w3-retry-003-py-resend-in-catch
+language: Python
+severity: error
+message: 送信の失敗を受ける except の中で、状態を確かめずにトランザクションを再送しています
+note: 失敗しても、トランザクションは実行済みのことがあります。再送より前に署名（get_signature_statuses など）、レシート、nonce のどれかを確かめてください。
+metadata: { principle: W3-RETRY-003 }
+utils:
+  send-call:
+    kind: call
+    has: { field: function, regex: '\.(send_transaction|send_raw_transaction|send_and_confirm_transaction|send_and_confirm_raw_transaction)$' }
+rule:
+  kind: except_clause
+  all:
+    - has: { stopBy: end, matches: send-call }
+    - not: { regex: '(get_signature_statuses|get_signature_status|get_transaction_receipt|get_transaction|get_transaction_count|wait_for_transaction_receipt|simulate_transaction|is_blockhash_valid|get_block_height)[\s\S]*\.(send_transaction|send_raw_transaction|send_and_confirm_transaction|send_and_confirm_raw_transaction)' }
+---
+id: w3-retry-003-py-retry-loop
+language: Python
+severity: error
+message: 再試行のループの中で、状態を確かめずにトランザクションを送り直しています
+note: 失敗しても、トランザクションは実行済みのことがあります。ループの中で署名（get_signature_statuses など）、レシート、nonce のどれかを確かめてから、次の送信へ進んでください。
+metadata: { principle: W3-RETRY-003 }
+utils:
+  send-call:
+    kind: call
+    has: { field: function, regex: '\.(send_transaction|send_raw_transaction|send_and_confirm_transaction|send_and_confirm_raw_transaction)$' }
+rule:
+  any:
+    - kind: for_statement
+    - kind: while_statement
+  all:
+    - has:
+        stopBy: end
+        kind: try_statement
+        has: { stopBy: end, kind: except_clause }
+    - has: { stopBy: end, matches: send-call }
+    - regex: '(?i)(attempt|retr(y|ies)|tries|backoff)'
+    - not: { has: { stopBy: end, kind: call, has: { field: function, regex: '(get_signature_statuses|get_signature_status|get_transaction_receipt|get_transaction|get_transaction_count|wait_for_transaction_receipt|simulate_transaction|is_blockhash_valid|get_block_height)$' } } }

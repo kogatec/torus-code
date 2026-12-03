@@ -1,0 +1,474 @@
+# English text for the "security-resilience" pack. Missing entries fall back to the Japanese source.
+pack:
+  name: "Security and failure resilience"
+  description: "Write code that resists both attacks and failures, and keeps the damage contained when something does break"
+  values:
+    - "Input validation"
+    - "Protection of secrets"
+    - "Least privilege"
+    - "Containment of failures"
+    - "Data integrity"
+  suited_for:
+    - "Services that handle personal data, payments, or authentication"
+    - "Backends that depend heavily on external APIs"
+    - "Products in production or planned for production"
+  tradeoffs:
+    - "Validation at entry points and failure handling add code"
+    - "May feel excessive in early prototypes (with phase: prototype, advisory principles and info-level checks are turned off)"
+  enforcement:
+    block: "When a principle is mandatory and the rule's severity is error, work does not proceed until the violation is fixed"
+    warn: "Other violations are reported to the AI but do not block work"
+    allow_inline: "A location with a comment giving the reason (torus-allow <ID>: reason) is recorded as an exception in the audit list"
+  verification:
+    rule_tests: "All 102 static rules pass their test cases (cases that should be flagged and cases that should not) with ast-grep 0.45.3"
+    effect: "Not evaluated (to be measured after an evaluation mechanism is built)"
+    evidence: "References to standards such as CWE only. Evidence from repositories is to be added in Phase 3"
+
+principles:
+  SEC-IV-001:
+    title: "Validate external input once at the boundary; handle only validated types inside"
+    summary: "Validate external input against a schema at the entry point; pass only validated values inward"
+    rationale: "Validation scattered across the code leads to both missed checks and duplicated checks. Converting to types at the entry point means inner code never has to handle invalid values."
+    not_when:
+      - "Internal processing that receives no external input"
+    checks:
+      review: "Every newly added external input entry point (API, CLI arguments, files, queue messages) has schema-based validation"
+      tests: "Send wrong types, out-of-range values, and missing required fields, and confirm a clear error (such as 400) is returned"
+    validation: "Not evaluated"
+  SEC-INJ-002:
+    title: "Do not build SQL by concatenating strings; pass values as parameters"
+    summary: "Never embed values in SQL; pass them as placeholders or through a query builder"
+    rationale: "If values are embedded as strings, their contents can be interpreted as SQL. Passing them as parameters lets the driver keep values and code separate."
+    not_when: []
+    checks:
+      review: "For parts that change dynamically (such as sort column names), values are chosen from an allowlist"
+      tests: "Confirm that input such as ' OR '1'='1 does not return extra rows"
+    validation: "Not evaluated"
+  SEC-INJ-003:
+    title: "Do not pass assembled strings to a shell or eval"
+    summary: "Pass commands as argument arrays, and never use eval or new Function"
+    rationale: "A string passed to a shell or eval is executed as code. Passing the command and its arguments separately treats the arguments as plain values."
+    not_when: []
+    checks:
+      review: "When external values are passed to a command, use an allowlist or pass them in an argument array"
+      tests: "Confirm that values containing '; rm -rf' or '$(...)' do not run extra commands"
+    validation: "Not evaluated"
+  SEC-PATH-004:
+    title: "Confine paths from external input inside the base directory"
+    summary: "Resolve external paths and confirm they are inside the base directory before using them"
+    rationale: "Accepting paths that contain ../ lets attackers read or write unintended files. Normalizing the path and checking that it stays inside the base directory prevents this."
+    not_when: []
+    checks:
+      review: "External input that reaches file operations through variables is also confined inside the base directory (static checks only catch simple cases, such as direct passing)"
+      tests: "Confirm that ../../etc/passwd, absolute paths, and URL-encoded ../ are rejected"
+    validation: "Not evaluated"
+  SEC-SECRET-005:
+    title: "Do not write secrets in code"
+    summary: "Read keys, passwords, and tokens from environment variables or a secrets manager"
+    rationale: "Secrets written in code remain in repository history and cannot be fully removed. If they are loaded from outside, a leak only requires rotating the key."
+    not_when: []
+    checks:
+      review: "Config files, tests, and sample code do not contain real secrets"
+      tests: "When a required secret environment variable is missing, confirm the app stops at startup with a clear error"
+    validation: "Not evaluated"
+  SEC-LEAK-006:
+    title: "Keep secrets and internal details out of logs and responses"
+    summary: "Keep secrets out of logs, and do not include stack traces in responses"
+    rationale: "Logs are read by many people and services, so secrets spread easily. Stack traces reveal internal structure to attackers."
+    not_when: []
+    checks:
+      review: "Whole request or user objects are not logged in full, and error responses contain only a generic message and a request ID"
+      tests: "Confirm that responses to exceptions contain no stack traces or file paths"
+    validation: "Not evaluated"
+  SEC-AUTHZ-007:
+    title: "Check authorization on the server for every operation; deny by default and deny when in doubt"
+    summary: "Check permissions on the server every time; deny by default, and deny if the check itself fails"
+    rationale: "Restrictions that only hide things in the UI can be bypassed by calling the API directly. If the default is allow, every operation whose check was forgotten becomes a hole."
+    not_when: []
+    checks:
+      review: "Every new endpoint and operation has a permission check. The target data is confirmed to belong to the user (or their organization), not decided from an ID alone. If an exception occurs during the permission check, the result is deny, not allow"
+      tests: "For each endpoint, confirm that specifying another user's resource ID returns 403 or 404, and that unauthenticated requests return 401"
+    validation: "Not evaluated"
+  SEC-CRYPTO-008:
+    title: "Use standard, secure methods for cryptography, random numbers, and communication; do not weaken default safe settings"
+    summary: "Generate secrets with a cryptographic random number generator, avoid weak ciphers, and never disable TLS verification"
+    rationale: "Math.random and random are predictable, so tokens built with them can be guessed. With TLS verification disabled, eavesdropping or tampering goes unnoticed."
+    not_when:
+      - "Random numbers and hashes for non-secret uses (jitter, checksums, test data)"
+    checks:
+      review: "Passwords are stored with argon2, scrypt, or bcrypt, and no custom cryptography is used"
+      tests: "Confirm that issued tokens are long enough (at least 128 bits) and differ every time they are issued"
+    validation: "Not evaluated"
+  SEC-DESER-009:
+    title: "Do not load external data in a format that can execute code"
+    summary: "Read external data as JSON or a similar format; do not use pickle or unsafe YAML loaders"
+    rationale: "Formats such as pickle can run arbitrary code just by being loaded. With a data-only format, the content is handled as plain values."
+    not_when:
+      - "Data you write yourself and store only where it cannot be tampered with (state this in a comment)"
+    checks:
+      review: "Data read from places others can modify, such as caches or queues, is not read in an unsafe format"
+      tests: "Confirm that loading malformed data produces a clear error"
+    validation: "Not evaluated"
+  RES-ASYNC-013:
+    title: "Do not leave async work unhandled"
+    summary: "Always await Promises and Tasks, or attach failure handling to them"
+    rationale: "A Promise or Task that nobody waits for can have its failure go unhandled, silently disappear, or crash the process. Processing order is not guaranteed either, which makes bugs hard to reproduce."
+    not_when: []
+    checks:
+      review: "When background work is started, there is failure logging and cleanup on completion"
+      tests: "When async work fails, confirm the error is recorded and not silently lost"
+    validation: "Not evaluated"
+  RES-DATA-015:
+    title: "Do not leave data half-written when a failure happens midway"
+    summary: "Group multiple writes in a transaction, and add idempotency keys to external side effects"
+    rationale: "If the second write fails, only the first remains, leaving the state inconsistent. Inconsistent data is one of the hardest failures to find and fix later."
+    not_when: []
+    checks:
+      review: "When one operation writes to multiple rows or tables, the writes are grouped in a transaction. When DB writes are combined with external side effects such as email or payments, double execution and one-sided success are handled (idempotency keys, outbox, etc.). The handling of concurrent updates (such as optimistic locking) is decided"
+      tests: "When the second write is forced to fail, confirm the first write is rolled back. Confirm that sending the same request twice results in the effect of one execution"
+    validation: "Not evaluated"
+  RES-ERR-010:
+    title: "Do not swallow errors"
+    summary: "For every caught error, log it, rethrow it, or notify the user"
+    rationale: "A swallowed error surfaces later as data loss or inconsistency, somewhere else, and by then its cause cannot be traced."
+    not_when:
+      - "Ignoring the error is correct (the check passes if the reason is written in a comment)"
+    checks:
+      review: "A catch that only logs an error and then continues is justified (or there is a reason to continue). The catch is not too broad in the error types it handles"
+      tests: "When a dependency returns an error, confirm the error reaches the caller and is not treated as success"
+    validation: "Not evaluated"
+  RES-ISO-014:
+    title: "Decide how to behave when a dependency fails, and contain the impact"
+    summary: "For each external dependency, decide its fallback behavior when it fails: degrade, substitute, or return a clear error"
+    rationale: "Failure of a non-essential dependency, such as recommendations, often takes down the whole page. If the behavior is decided in advance, the impact stays limited to that feature."
+    not_when: []
+    checks:
+      review: "For each new external dependency, it is decided whether it is required or optional. When an optional dependency fails, processing continues in degraded form (such as Promise.allSettled). When a required dependency fails, a clear error is returned. Whether a circuit breaker is needed to temporarily stop calls to a dependency that keeps failing is decided"
+      tests: "Make each external dependency fail with an error or timeout, and confirm the decided behavior (degraded result or error) occurs"
+    validation: "Not evaluated"
+  RES-RETRY-012:
+    title: "Retry only operations that are safe to repeat, with a retry limit, exponential backoff, and jitter"
+    summary: "Retry only idempotent operations, with a maximum number of attempts, exponential backoff, and jitter"
+    rationale: "Unbounded retries keep loading a failing service and prevent its recovery. Repeating non-idempotent operations such as payments executes them twice."
+    not_when: []
+    checks:
+      review: "The retried operation is idempotent (has an idempotency key). Only transient errors (timeouts, 5xx, 429) are retried, and 4xx errors are not. Retry-After is respected"
+      tests: "Confirm that success after a transient failure works, that retries stop at the maximum count when failures persist, and that a 400 is not retried"
+    validation: "Not evaluated"
+  RES-TIMEOUT-011:
+    title: "Always set a timeout on calls to external services"
+    summary: "Set a timeout on every call to an external service, including HTTP, DB, and queues"
+    rationale: "Without timeouts, a single unresponsive dependency can exhaust connections or threads on the calling side. One dependency's slowness can then spread into an outage of the whole system."
+    not_when: []
+    checks:
+      review: "HTTP clients, DB connection pools, and queue consumers have connect and read timeouts set (static checks cover only major HTTP clients such as fetch, requests, reqwest, net/http, and Java HttpClient)"
+      tests: "Against an unresponsive peer (a test server with artificial delay), confirm an error is returned within the decided time"
+    validation: "Not evaluated"
+
+rules:
+  res-async-013-ts-then-without-catch:
+    message: "The .then() result is not awaited, and its failure is not handled"
+    note: "Await it, or handle failures with .catch(). If you intentionally do not wait, add void."
+  res-async-013-py-orphan-task:
+    message: "The return value of create_task is not kept"
+    note: "Without a reference, the task may be garbage-collected midway or lose its exception. Keep it in a variable or set, or use asyncio.TaskGroup."
+  res-async-013-rs-detached-task:
+    message: "The JoinHandle of a spawned task or thread is discarded"
+    note: "Keep the JoinHandle and await or join it, and handle failures (panics and errors). For many tasks, manage them with tokio::task::JoinSet."
+  res-async-013-go-wg-add-in-goroutine:
+    message: "WaitGroup.Add is called inside a goroutine"
+    note: "Call Add before the go statement. If it is called inside the goroutine, Wait can return before Add runs. (Go 1.25 and later can also use wg.Go.)"
+  res-async-013-go-errgroup-without-wait:
+    message: "Work started with errgroup's Go is not waited for with Wait"
+    note: "Wait for completion with g.Wait(), and handle the error it returns."
+  res-async-013-java-dropped-future:
+    message: "The result of an async operation (CompletableFuture, submit) is discarded"
+    note: "Keep the returned Future and check its result and exceptions, or record failures with exceptionally or whenComplete. Exceptions from submitted work disappear unless the Future is checked."
+  res-err-010-ts-empty-catch:
+    message: "The catch block is empty, swallowing the error"
+    note: "Log it, rethrow it to the caller, or notify the user. If ignoring it is correct, write the reason in a comment."
+  res-err-010-ts-empty-promise-catch:
+    message: ".catch() discards the error without doing anything"
+    note: "Either log it or pass it on to the caller. If ignoring it is correct, write the reason in a comment."
+  res-err-010-py-except-pass:
+    message: "The except block does nothing (pass), swallowing the error"
+    note: "Log it, re-raise it with raise, or notify the user. If ignoring it is correct, write the reason in a comment."
+  res-err-010-py-bare-except:
+    message: "A bare except without an exception type also catches KeyboardInterrupt and SystemExit"
+    note: "Specify the exception type to catch (use except Exception if you need a broad catch)."
+  res-err-010-rs-empty-err-arm:
+    message: "The Err arm does nothing, swallowing the error"
+    note: "Log it, return it to the caller with ? or return Err, or notify the user. If ignoring it is correct, write the reason in a comment."
+  res-err-010-go-empty-err-check:
+    message: "The if err != nil block does nothing, swallowing the error"
+    note: "Log it, return the error with fmt.Errorf (adding context), or notify the user. If ignoring it is correct, write the reason in a comment."
+  res-err-010-go-discarded-recover:
+    message: "The return value of recover() is discarded, swallowing the panic"
+    note: "Capture the return value, log it, and return it as an error."
+  res-err-010-java-empty-catch:
+    message: "The catch block is empty, swallowing the error"
+    note: "Log it, rethrow it to the caller, or notify the user. If ignoring it is correct, write the reason in a comment."
+  res-err-010-java-catch-throwable:
+    message: "Catches Throwable or Error (this also catches OutOfMemoryError)"
+    note: "Specify the exception type to catch (use Exception if you need a broad catch)."
+  res-retry-012-ts-unbounded-retry:
+    message: "The retry looks like it has no upper limit on attempts"
+    note: "Set a maximum number of attempts, and throw an error when it is exceeded. Increase the wait time exponentially, and add random jitter."
+  res-retry-012-py-unbounded-retry:
+    message: "The retry looks like it has no upper limit on attempts"
+    note: "Set a maximum number of attempts, and raise when it is exceeded. Increase the wait time exponentially, and add random jitter (libraries such as tenacity also work)."
+  res-retry-012-rs-unbounded-retry:
+    message: "The retry looks like it has no upper limit on attempts"
+    note: "Set a maximum number of attempts, and return Err when it is exceeded. Increase the wait time exponentially, and add random jitter (crates such as backoff also work)."
+  res-retry-012-go-unbounded-retry:
+    message: "The retry looks like it has no upper limit on attempts"
+    note: "Set a maximum number of attempts, and return an error when it is exceeded. Increase the wait time exponentially, and add random jitter (libraries such as cenkalti/backoff also work)."
+  res-retry-012-java-unbounded-retry:
+    message: "The retry looks like it has no upper limit on attempts"
+    note: "Set a maximum number of attempts, and throw an exception when it is exceeded. Increase the wait time exponentially, and add random jitter (Resilience4j's Retry also works)."
+  res-timeout-011-ts-fetch:
+    message: "fetch has no timeout"
+    note: "Pass { signal: AbortSignal.timeout(milliseconds) }. If the peer never responds, the caller keeps waiting indefinitely."
+  res-timeout-011-py-http:
+    message: "The HTTP call has no timeout"
+    note: "Pass timeout=(connect seconds, read seconds). requests does not time out by default."
+  res-timeout-011-rs-http:
+    message: "The HTTP client has no timeout"
+    note: "Use a client with an overall timeout, such as reqwest::Client::builder().timeout(Duration::from_secs(10)).build(). reqwest does not time out by default."
+  res-timeout-011-go-http:
+    message: "The HTTP client has no timeout"
+    note: "Use a client with a timeout, such as &http.Client{Timeout: 10 * time.Second}, or send requests with context.WithTimeout. http.Get and similar use the default client, which has no timeout."
+  res-timeout-011-go-server:
+    message: "The HTTP server has no read timeout"
+    note: "Use a server with timeouts, such as &http.Server{ReadHeaderTimeout: 5 * time.Second, ...}. http.ListenAndServe waits indefinitely with no timeout."
+  res-timeout-011-java-http:
+    message: "The HTTP client has no timeout"
+    note: "Set connectTimeout on HttpClient.newBuilder(), e.g. HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)), and set a per-request timeout with HttpRequest.Builder.timeout(...). RestTemplate and Apache HttpClient also have no timeout by default."
+  sec-crypto-008-ts-math-random-secret:
+    message: "Math.random() is used to create a secret value (token, ID, etc.)"
+    note: "Use crypto.randomBytes, crypto.randomUUID, or crypto.getRandomValues."
+  sec-crypto-008-ts-weak-hash:
+    message: "MD5 or SHA-1 is used"
+    note: "For passwords, use argon2, scrypt, or bcrypt. For tamper detection, use SHA-256 or stronger, or HMAC. If it is used for checksums, state that in a comment."
+  sec-crypto-008-ts-weak-cipher:
+    message: "An insecure cipher usage (createCipher or ECB mode)"
+    note: "Use AES-256-GCM with crypto.createCipheriv, and generate a random IV every time."
+  sec-crypto-008-ts-tls-off:
+    message: "TLS certificate verification is disabled"
+    note: "Keep verification enabled. For an internal CA, pass the certificate with the ca option."
+  sec-crypto-008-py-random-secret:
+    message: "The random module is used to create a secret value (token, ID, etc.)"
+    note: "Use secrets.token_urlsafe, secrets.token_hex, or secrets.randbelow."
+  sec-crypto-008-py-weak-hash:
+    message: "MD5 or SHA-1 is used"
+    note: "For passwords, use argon2, scrypt, or bcrypt. For tamper detection, use SHA-256 or stronger, or HMAC. For checksums, add usedforsecurity=False."
+  sec-crypto-008-py-tls-off:
+    message: "TLS certificate verification is disabled"
+    note: "Keep verification enabled. For an internal CA, pass the CA certificate path to verify."
+  sec-crypto-008-rs-weak-rng-secret:
+    message: "A predictable random number generator (fixed seed or non-cryptographic RNG) is used to create a secret value (token, ID, etc.)"
+    note: "Use rand::rngs::OsRng or rand::thread_rng(), and do not fix the seed."
+  sec-crypto-008-rs-weak-hash:
+    message: "MD5 or SHA-1 is used"
+    note: "For passwords, use argon2, scrypt, or bcrypt. For tamper detection, use SHA-256 or stronger (sha2 crate), or HMAC. If it is used for checksums, state that in a comment."
+  sec-crypto-008-rs-tls-off:
+    message: "TLS certificate verification is disabled"
+    note: "Keep verification enabled. For an internal CA, add the certificate with add_root_certificate."
+  sec-crypto-008-rs-weak-cipher:
+    message: "An insecure cipher (ECB mode, DES, or RC4) is used"
+    note: "Use an authenticated cipher such as aes-gcm or chacha20poly1305, and generate a random nonce every time."
+  sec-crypto-008-go-math-rand-secret:
+    message: "math/rand is used to create a secret value (token, ID, etc.)"
+    note: "Use rand.Read from crypto/rand, or rand.Text (Go 1.24 and later)."
+  sec-crypto-008-go-weak-hash:
+    message: "MD5 or SHA-1 is used"
+    note: "For passwords, use argon2, scrypt, or bcrypt (golang.org/x/crypto). For tamper detection, use SHA-256 or stronger, or HMAC. If it is used for checksums, state that in a comment."
+  sec-crypto-008-go-tls-off:
+    message: "TLS certificate verification is disabled (InsecureSkipVerify)"
+    note: "Keep verification enabled. For an internal CA, add the certificate to RootCAs in tls.Config."
+  sec-crypto-008-go-weak-cipher:
+    message: "An insecure cipher (DES, 3DES, or RC4) is used"
+    note: "Use an authenticated cipher such as AES-GCM (NewGCM in crypto/cipher) or chacha20poly1305, and generate a random nonce every time."
+  sec-crypto-008-java-weak-random-secret:
+    message: "java.util.Random or similar is used to create a secret value (token, ID, etc.)"
+    note: "Use java.security.SecureRandom."
+  sec-crypto-008-java-weak-hash:
+    message: "MD5 or SHA-1 is used"
+    note: "For passwords, use argon2, scrypt, or bcrypt (such as Spring Security's PasswordEncoder). For tamper detection, use SHA-256 or stronger, or HMAC. If it is used for checksums, state that in a comment."
+  sec-crypto-008-java-weak-cipher:
+    message: "An insecure cipher usage (ECB mode, DES, RC4, etc.)"
+    note: "Use Cipher.getInstance('AES/GCM/NoPadding'), and generate the IV every time with SecureRandom. Specifying only 'AES' selects ECB mode."
+  sec-crypto-008-java-tls-off:
+    message: "TLS certificate and hostname verification is disabled"
+    note: "Keep verification enabled. For an internal CA, use a TrustStore that contains its certificate."
+  sec-deser-009-py-pickle:
+    message: "A format that can execute arbitrary code (such as pickle) is loaded"
+    note: "Load external data in a data-only format such as JSON."
+  sec-deser-009-py-yaml-load:
+    message: "YAML is loaded with an unsafe loader"
+    note: "Use yaml.safe_load, or specify Loader=yaml.SafeLoader."
+  sec-deser-009-ts-unsafe-lib:
+    message: "A serialization library that restores functions (and so can execute code) is used"
+    note: "Parse external data with JSON.parse, and validate it against a schema."
+  sec-deser-009-java-object-stream:
+    message: "ObjectInputStream or similar loads a format that can execute arbitrary code"
+    note: "Load external data in a data-only format such as JSON into a typed DTO. If you really need it, restrict the loadable classes with ObjectInputFilter."
+  sec-deser-009-java-snakeyaml:
+    message: "SnakeYAML is used without SafeConstructor"
+    note: "Specify a constructor that does not instantiate arbitrary classes, such as new Yaml(new SafeConstructor(new LoaderOptions())). The SnakeYAML 1.x default is unsafe."
+  sec-inj-002-ts-sql-concat:
+    message: "SQL is built by concatenating strings"
+    note: "Pass values to placeholders ($1 or ?), or use a query builder or a tagged template (sql`...`)."
+  sec-inj-002-ts-sql-template:
+    message: "SQL is built by embedding values in a template string"
+    note: "Pass values to placeholders, or use a tagged template that escapes values automatically (sql`...`, or Prisma's $queryRaw`...`)."
+  sec-inj-002-py-sql-fstring:
+    message: "SQL is built with an f-string"
+    note: 'Pass values as parameters, such as cursor.execute("... WHERE id = %s", (value,)).'
+  sec-inj-002-py-sql-format:
+    message: "SQL is built with %, +, or format"
+    note: 'Pass values as parameters, such as cursor.execute("... WHERE id = %s", (value,)).'
+  sec-inj-002-rs-sql-format:
+    message: "SQL is built with format!"
+    note: 'Pass values to placeholders, such as sqlx''s query("... WHERE id = $1").bind(id) or rusqlite''s params![...].'
+  sec-inj-002-rs-sql-concat:
+    message: "SQL is built by concatenating strings"
+    note: 'Pass values to placeholders, such as sqlx''s query("... WHERE id = $1").bind(id) or rusqlite''s params![...].'
+  sec-inj-002-go-sql-sprintf:
+    message: "SQL is built with fmt.Sprintf"
+    note: 'Pass values to placeholders, such as db.Query("... WHERE id = ?", id) (use $1 with PostgreSQL).'
+  sec-inj-002-go-sql-concat:
+    message: "SQL is built by concatenating strings"
+    note: 'Pass values to placeholders, such as db.Query("... WHERE id = ?", id) (use $1 with PostgreSQL).'
+  sec-inj-002-java-sql-concat:
+    message: "SQL is built by concatenating strings"
+    note: "Bind values to the ? placeholders with setString or setLong on a PreparedStatement, or use JPA named parameters (:name) or a query builder."
+  sec-inj-002-java-sql-format:
+    message: "SQL is built with String.format or formatted"
+    note: "Bind values to the ? placeholders with setString or setLong on a PreparedStatement, or use JPA named parameters (:name) or a query builder."
+  sec-inj-003-ts-eval:
+    message: "eval or new Function runs a string as code"
+    note: "Read data with JSON.parse, and switch behavior with a lookup table (an object or Map)."
+  sec-inj-003-ts-shell-string:
+    message: "The command passed to a shell is built by embedding or concatenating strings"
+    note: "Pass the command and its argument array separately to execFile or spawn, so that no shell is involved."
+  sec-inj-003-ts-shell-true:
+    message: "spawn or execFile is called with shell: true"
+    note: "With shell: true, arguments are interpreted by the shell. Remove it if external values are mixed in."
+  sec-inj-003-py-shell-true:
+    message: "A hand-built string is passed to a command with shell=True"
+    note: 'Pass arguments as a list, such as subprocess.run(["cmd", arg]), and remove shell=True.'
+  sec-inj-003-py-os-system:
+    message: "A hand-built string is passed to os.system or os.popen"
+    note: 'Pass arguments as a list, such as subprocess.run(["cmd", arg]).'
+  sec-inj-003-py-eval:
+    message: "eval or exec runs a string as code"
+    note: "For literal parsing, use ast.literal_eval. For data, use json.loads. Switch behavior with a dictionary."
+  sec-inj-003-rs-shell-string:
+    message: "A hand-built string is passed to a shell (such as sh -c)"
+    note: 'Pass the program and its arguments separately, without a shell, such as Command::new("git").arg("log").arg(&branch).'
+  sec-inj-003-go-shell-string:
+    message: "A hand-built string is passed to a shell (such as sh -c)"
+    note: 'Pass the program and its arguments separately, without a shell, such as exec.Command("git", "log", branch).'
+  sec-inj-003-java-runtime-exec:
+    message: "A hand-built string is passed to Runtime.exec"
+    note: 'Pass the program and its arguments separately, such as new ProcessBuilder("git", "log", branch). A single string is split on whitespace, so extra arguments can be injected.'
+  sec-inj-003-java-shell:
+    message: "A hand-built string is passed to a shell (such as sh -c)"
+    note: 'Pass the program and its arguments separately, without a shell, such as new ProcessBuilder("git", "log", branch).'
+  sec-inj-003-java-script-eval:
+    message: "A string is executed as code by ScriptEngine, GroovyShell, SpEL, or similar"
+    note: "Read data as JSON with Jackson, and switch behavior with a Map or enum. If you need expression evaluation, allow only fixed expressions."
+  sec-iv-001-ts-raw-request:
+    message: "External input (req.body, query, or params) is used without schema validation"
+    note: "Pass it through a schema parse or safeParse (such as Zod) at the boundary, and pass only validated values inward."
+  sec-iv-001-py-raw-request:
+    message: "External input (request.json, args, form, etc.) is used without schema validation"
+    note: "Pass it through Pydantic model_validate or marshmallow load at the boundary, and pass only validated values inward."
+  sec-iv-001-rs-untyped-extractor:
+    message: "External input (request body or query) is received as untyped values (serde_json::Value or HashMap)"
+    note: "Receive it into a struct with defined fields and types (#[derive(Deserialize)]), check constraints such as ranges with validator or similar, and pass only validated values inward."
+  sec-iv-001-go-raw-request:
+    message: "External input (query, form, or path values) is used without validation"
+    note: "Decode it into a struct and validate it with validator or similar, or convert it to types with strconv and check the errors. Then pass only validated values inward."
+  sec-iv-001-java-raw-request:
+    message: "External input (request.getParameter, etc.) is used without validation"
+    note: "Group the values into a DTO and validate it with Bean Validation (@Valid, @NotNull, @Size, etc.), or convert to types and check for failures. Then pass only validated values inward."
+  sec-iv-001-java-unvalidated-body:
+    message: "The @RequestBody or @ModelAttribute argument is not validated by a typed DTO with @Valid"
+    note: "Add Bean Validation constraints (@NotNull, @Size, etc.) to the DTO, and add @Valid (or @Validated) to the parameter. Do not accept Map or JsonNode as-is. Raw bodies needed for signature verification (String or byte[]) are excluded."
+  sec-leak-006-ts-log-secret:
+    message: "A value that looks like a secret is logged"
+    note: "Do not log it, or mask it with redact or a similar function before logging."
+  sec-leak-006-ts-stack-to-client:
+    message: "A stack trace is included in the response to the client"
+    note: "Return only a generic error message and a request ID for support. Keep the details in server logs."
+  sec-leak-006-py-log-secret:
+    message: "A value that looks like a secret is logged"
+    note: "Do not log it, or mask it with redact or a similar function before logging."
+  sec-leak-006-py-traceback-response:
+    message: "A stack trace is included in the response to the client"
+    note: "Return only a generic error message and a request ID for support. Keep the details in server logs."
+  sec-leak-006-rs-log-secret:
+    message: "A value that looks like a secret is logged"
+    note: "Do not log it, or log a masked value. Wrapping it in SecretString from the secrecy crate also hides it in Debug output."
+  sec-leak-006-rs-debug-error-to-client:
+    message: "Error details (Debug output) are included in the response to the client"
+    note: "Debug output ({:?}) can contain internal information or backtraces. Return only a generic message and a request ID for support, and keep the details in server logs."
+  sec-leak-006-go-log-secret:
+    message: "A value that looks like a secret is logged"
+    note: "Do not log it, or log a masked value. With slog, wrap the value in a type that implements LogValuer so it is hidden on output."
+  sec-leak-006-go-stack-to-client:
+    message: "A stack trace is included in the response to the client"
+    note: "Return only a generic error message and a request ID for support. Keep the details in server logs."
+  sec-leak-006-java-log-secret:
+    message: "A value that looks like a secret is logged"
+    note: "Do not log it, or log a masked value. Do not include secrets in toString either."
+  sec-leak-006-java-stack-to-client:
+    message: "A stack trace is included in the response to the client"
+    note: "Return only a generic error message and a request ID for support. Keep the details in server logs."
+  sec-path-004-ts-user-path:
+    message: "External input is used directly as a file path"
+    note: "Make it absolute with path.resolve, then check that it is inside the base directory (startsWith(base + path.sep)) before using it. With Express's sendFile, you can use the root option."
+  sec-path-004-py-user-path:
+    message: "External input is used directly as a file path"
+    note: "Check that Path(base, name).resolve() is inside base.resolve() (is_relative_to) before using it. With Flask, you can use send_from_directory."
+  sec-path-004-rs-user-path:
+    message: "External input (a value received through Path, Query, etc.) is used directly as a file path"
+    note: "Check that base.join(name).canonicalize() is inside base (starts_with(&base)) before using it. If you only accept a file name, extract it with Path::new(&name).file_name()."
+  sec-path-004-go-user-path:
+    message: "External input is used directly as a file path"
+    note: "After filepath.Join, check that the result is inside the base directory with filepath.Rel or strings.HasPrefix before using it (Go 1.24 and later can also use os.OpenRoot). If you only accept a file name, extract it with filepath.Base."
+  sec-path-004-java-user-path:
+    message: "External input is used directly as a file path"
+    note: "Check that base.resolve(name).normalize() is inside base (startsWith(base)) before using it. If you only accept a file name, extract it with Path.of(name).getFileName()."
+  sec-secret-005-ts-named-literal:
+    message: "A value that looks like a secret is written directly in code"
+    note: "Load it from an environment variable or a secrets management service. For test values, put them in a test-only config file."
+  sec-secret-005-ts-known-format:
+    message: "An access key or private key in a known format is included in the code"
+    note: "Revoke the key immediately (rotate it), and change the code to load it from an environment variable or a secrets management service."
+  sec-secret-005-py-named-literal:
+    message: "A value that looks like a secret is written directly in code"
+    note: "Load it from os.environ or a secrets management service. For test values, put them in a test-only config file."
+  sec-secret-005-py-known-format:
+    message: "An access key or private key in a known format is included in the code"
+    note: "Revoke the key immediately (rotate it), and change the code to load it from os.environ or a secrets management service."
+  sec-secret-005-rs-named-literal:
+    message: "A value that looks like a secret is written directly in code"
+    note: "Read it from an environment variable with std::env::var, or fetch it from a secrets management service. For test values, put them in a test-only config file."
+  sec-secret-005-rs-known-format:
+    message: "An access key or private key in a known format is included in the code"
+    note: "Revoke the key immediately (rotate it), and change the code to read it with std::env::var from an environment variable or fetch it from a secrets management service."
+  sec-secret-005-go-named-literal:
+    message: "A value that looks like a secret is written directly in code"
+    note: "Read it from an environment variable with os.Getenv, or fetch it from a secrets management service. For test values, put them in a test-only config file."
+  sec-secret-005-go-known-format:
+    message: "An access key or private key in a known format is included in the code"
+    note: "Revoke the key immediately (rotate it), and change the code to read it with os.Getenv from an environment variable or fetch it from a secrets management service."
+  sec-secret-005-java-named-literal:
+    message: "A value that looks like a secret is written directly in code"
+    note: "Read it from an environment variable with System.getenv, or fetch it from a secrets management service. With Spring, load it from configuration that can be overridden by environment variables."
+  sec-secret-005-java-known-format:
+    message: "An access key or private key in a known format is included in the code"
+    note: "Revoke the key immediately (rotate it), and change the code to read it with System.getenv from an environment variable or fetch it from a secrets management service."

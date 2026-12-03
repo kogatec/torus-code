@@ -1,0 +1,28 @@
+id: FIN-IDEM-001
+version: 0.1.0
+title: 送金・決済・発注の呼び出しには冪等キーを付ける
+summary: 送金・決済・発注の API 呼び出しには、冪等キー（Idempotency-Key）を付ける
+level: default
+styles: { fintech_web3: 1.0 }
+applies_when:
+  languages: [typescript, javascript, python]
+  layers: [external_call]
+not_when:
+  - 使い捨てのスクリプトで、テストモードの鍵だけを使うとき
+rationale: >
+  ネットワークの失敗や再実行で、同じ送金・決済が二重に実行されることがある。
+  冪等キーがあれば、相手は同じ依頼を一度しか実行しない。
+checks:
+  static: [fin-idem-001-ts-missing-key, fin-idem-001-py-missing-key]
+  review: >
+    検査は idempotencyKey（idempotency_key）の有無で見る。オプションを変数で渡している呼び出しも指摘されるので、キーをその場に書くか、理由を書いて例外にする。
+    冪等キーは依頼ごとに一意で、再試行しても同じ値になるか（再試行のたびに作り直していないか）。
+    fetch / axios で直接 POST している送金系の呼び出しにも、ヘッダーが付いているか
+  tests: 同じ冪等キーで2回呼んでも、実行が1回だけになることを確かめる
+example:
+  bad: "await stripe.paymentIntents.create({ amount, currency })"
+  good: "await stripe.paymentIntents.create({ amount, currency }, { idempotencyKey: order.id })"
+tensions: [{ axis: simplicity, direction: less }]
+evidence: { standards: [], repos: [] }
+confidence: null
+validation: 未評価
