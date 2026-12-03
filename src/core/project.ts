@@ -6,7 +6,7 @@ import { defaultProfile, readProfile, writeProfile, type Phase, type Profile, ty
 import { t, type Lang } from "./i18n.ts";
 import { compile, type Compiled } from "./resolve.ts";
 
-export const TOOL_VERSION = "0.5.0";
+export const TOOL_VERSION = "0.6.0";
 
 export interface StyleChoice {
   primary: string;
