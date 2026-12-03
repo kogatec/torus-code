@@ -1,0 +1,133 @@
+name: Torus Code gate
+description: Run Torus Code on a pull request diff and fail the job on blocking violations, check errors, or torus-allow comments without a reason
+inputs:
+  mode:
+    description: gate (check a pull request diff and gate the merge) or audit (run torus audit on the whole tree and send audit.completed; use on pushes to the default branch)
+    required: false
+    default: gate
+  base-sha:
+    description: Commit to diff against (defaults to the PR base SHA). Use fetch-depth 0 in actions/checkout
+    required: false
+    default: ${{ github.event.pull_request.base.sha }}
+  torus-ref:
+    description: Tag or commit SHA of torus-code (pinning to a SHA is recommended)
+    required: true
+  torus-repository:
+    description: Repository that hosts torus-code
+    required: false
+    default: kogatec/torus-code
+  torus-token:
+    description: Token used to fetch torus-code when it is private (read-only)
+    required: false
+    default: ""
+  fail-on:
+    description: blocking (fail on blocking findings) / any (fail on any finding) / none (never fail on findings). Check errors and torus-allow without a reason always fail
+    required: false
+    default: blocking
+  lang:
+    description: Language of the CLI findings and the gate output (en or ja)
+    required: false
+    default: "en"
+  report:
+    description: Set to true to send check.completed to Torus Cloud (needs api-key and endpoint)
+    required: false
+    default: "false"
+  api-key:
+    description: Torus Cloud API key (pass it from a secret). Passed to the CLI as TORUS_API_KEY
+    required: false
+    default: ""
+  endpoint:
+    description: Torus Cloud endpoint, for example https://host/api. Passed to the CLI as TORUS_ENDPOINT (never read from a committed file). Used with report true and mode audit
+    required: false
+    default: ""
+  node-version:
+    description: Node version (24 or later)
+    required: false
+    default: "24"
+runs:
+  using: composite
+  steps:
+    # Pin both actions to the commit SHAs below (tags are in the comments).
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    - name: Fetch torus-code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: ${{ inputs.torus-repository }}
+        ref: ${{ inputs.torus-ref }}
+        token: ${{ inputs.torus-token || github.token }}
+        path: .torus-code-tool
+        persist-credentials: false
+
+    - name: Install torus-code outside the workspace
+      shell: bash
+      run: |
+        # Move it out of the workspace so torus-code itself is not scanned
+        mv .torus-code-tool "$RUNNER_TEMP/torus-code"
+        cd "$RUNNER_TEMP/torus-code"
+        npm ci
+
+    - name: Run torus check on the PR diff
+      if: inputs.mode == 'gate'
+      shell: bash
+      env:
+        BASE_SHA: ${{ inputs.base-sha }}
+        TORUS_LANG: ${{ inputs.lang }}
+        TORUS_API_KEY: ${{ inputs.api-key }}
+        TORUS_ENDPOINT: ${{ inputs.endpoint }}
+        REPORT: ${{ inputs.report }}
+      run: |
+        if [ -z "$BASE_SHA" ]; then
+          echo "::error::base-sha is empty. Use this action on pull_request events or pass base-sha"
+          exit 1
+        fi
+        if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+          git fetch --no-tags --depth=1 origin "$BASE_SHA" || true
+        fi
+        if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+          echo "::error::The base commit $BASE_SHA is not available. Use fetch-depth: 0 in actions/checkout, or check that the commit exists in this repository"
+          exit 1
+        fi
+
+        # Read the policy (.torus: profile.yaml and packs) from the BASE commit, so a pull request
+        # cannot switch off its own checks by editing .torus
+        args=()
+        if git cat-file -e "$BASE_SHA:.torus/profile.yaml" 2>/dev/null; then
+          policy="$RUNNER_TEMP/base-policy"
+          rm -rf "$policy" && mkdir -p "$policy"
+          git archive "$BASE_SHA" .torus | tar -x -C "$policy"
+          args+=(--project "$GITHUB_WORKSPACE" --torus-dir "$policy/.torus")
+        else
+          echo "No .torus/profile.yaml at the base commit (first install?); using the pull request's own .torus"
+        fi
+        if ! git diff --quiet "$BASE_SHA" HEAD -- .torus 2>/dev/null; then
+          echo "::warning title=Torus Code policy change::This pull request changes .torus/. Policy changes take effect after the merge; this run used the base policy"
+        fi
+        if [ "$REPORT" = "true" ]; then args+=(--report); fi
+
+        # The exit code is ignored here; gate-main.ts decides from the JSON
+        set +e
+        node "$RUNNER_TEMP/torus-code/src/cli.ts" check --diff "$BASE_SHA" --json "${args[@]}" \
+          > "$RUNNER_TEMP/torus-check.json" 2> "$RUNNER_TEMP/torus-check.err"
+        cat "$RUNNER_TEMP/torus-check.err" >&2
+
+    - name: Gate
+      if: inputs.mode == 'gate'
+      shell: bash
+      env:
+        FAIL_ON: ${{ inputs.fail-on }}
+        TORUS_LANG: ${{ inputs.lang }}
+      run: |
+        node "$GITHUB_ACTION_PATH/gate-main.ts" "$RUNNER_TEMP/torus-check.json" --fail-on "$FAIL_ON"
+
+    - name: Run torus audit and send audit.completed
+      if: inputs.mode == 'audit'
+      shell: bash
+      env:
+        TORUS_LANG: ${{ inputs.lang }}
+        TORUS_API_KEY: ${{ inputs.api-key }}
+        TORUS_ENDPOINT: ${{ inputs.endpoint }}
+      run: |
+        node "$RUNNER_TEMP/torus-code/src/cli.ts" audit

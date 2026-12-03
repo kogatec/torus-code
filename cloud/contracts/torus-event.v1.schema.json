@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "torus-event.v1",
+  "title": "Torus Code event (v1)",
+  "description": "Sent by the torus CLI to webhooks (format: json) and to the Torus Cloud ingestion API. Never contains source code.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "event_id", "type", "occurred_at", "project", "tool", "summary", "allows"],
+  "properties": {
+    "schema": { "const": "torus.event.v1" },
+    "event_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "description": "UUID v4 from crypto.randomUUID(). Also sent as the Idempotency-Key header; receivers deduplicate on it."
+    },
+    "type": { "enum": ["audit.completed", "check.completed"] },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "repo", "branch", "commit"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "sha256 hex of the normalized origin URL (lowercase host/owner/name, no scheme, no credentials, no .git suffix); without an origin, sha256 of the project root's absolute path"
+        },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "repo": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", "description": "owner/name when origin is on github.com, else null" },
+        "branch": { "type": ["string", "null"], "maxLength": 255 },
+        "commit": { "type": ["string", "null"], "pattern": "^[0-9a-f]{40,64}$" }
+      }
+    },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "const": "torus-code" },
+        "version": { "type": "string", "maxLength": 50 }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total", "blocking", "by_principle", "waived", "invalid_allows", "delta_total"],
+      "properties": {
+        "total": { "type": "integer", "minimum": 0, "maximum": 2147483647, "description": "findings left after torus-allow waivers" },
+        "blocking": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+        "by_principle": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[A-Z0-9-]{3,40}$" },
+          "additionalProperties": { "type": "integer", "minimum": 0, "maximum": 2147483647 }
+        },
+        "waived": { "type": "integer", "minimum": 0, "maximum": 2147483647, "description": "torus-allow with a reason" },
+        "invalid_allows": { "type": "integer", "minimum": 0, "maximum": 2147483647, "description": "torus-allow without a reason" },
+        "delta_total": { "type": ["integer", "null"], "minimum": -2147483648, "maximum": 2147483647, "description": "audit.completed: change in total since the previous audit; null when unknown or for check.completed" }
+      }
+    },
+    "allows": {
+      "type": "array",
+      "maxItems": 1000,
+      "description": "every torus-allow seen in this run: waived ones (reason is a string) and invalid ones (reason is null)",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["principle", "rule_id", "file", "line", "reason"],
+        "properties": {
+          "principle": { "type": "string", "pattern": "^[A-Z0-9-]{3,40}$" },
+          "rule_id": { "type": "string", "maxLength": 200 },
+          "file": { "type": "string", "maxLength": 1000, "description": "path relative to the project root, forward slashes" },
+          "line": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+          "reason": { "type": ["string", "null"], "maxLength": 2000 }
+        }
+      }
+    }
+  }
+}

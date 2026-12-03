@@ -1,0 +1,27 @@
+{
+  "name": "torus-cloud-dashboard",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Torus Cloud の最小ダッシュボード（未検証の雛形）",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.ts\"",
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "next": "15.5.29",
+    "react": "19.1.10",
+    "react-dom": "19.1.10",
+    "stripe": "18.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "25.9.9",
+    "@types/react": "19.1.0",
+    "typescript": "6.0.3"
+  }
+}

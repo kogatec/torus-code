@@ -1,0 +1,51 @@
+# Example: place this at .github/workflows/torus.yml in your repository.
+# Both actions below are pinned to commit SHAs (tags are in the comments). Keep them pinned and review
+# updates before bumping. Pin torus-ref to a SHA as well. The torus-code action reference is a
+# placeholder until the distribution location is decided.
+#
+# Protect .torus/ with CODEOWNERS (for example "/.torus/ @your-org/policy-owners") so that policy
+# changes need an owner's review. The gate reads the policy from the base commit, so a pull request
+# cannot weaken its own checks; a change to .torus/ takes effect after the merge.
+name: torus
+on:
+  pull_request:
+  push:
+    branches: [main] # your default branch
+
+permissions:
+  contents: read
+
+jobs:
+  torus:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # full history so that --diff <base> can reach the PR base
+          persist-credentials: false
+      # Placeholder location until distribution is decided; replace with the real one
+      - uses: kogatec/torus-code/cloud/github@REPLACE_WITH_SHA
+        with:
+          torus-ref: REPLACE_WITH_SHA
+          fail-on: blocking
+          lang: en # en or ja
+          # report: "true"                       # send check.completed to Torus Cloud
+          # api-key: ${{ secrets.TORUS_API_KEY }} # secrets only through inputs, never inline in run
+          # endpoint: ${{ vars.TORUS_ENDPOINT }}  # for example https://<host>/api (a repository variable or secret, not a committed file)
+
+  torus-audit:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: kogatec/torus-code/cloud/github@REPLACE_WITH_SHA
+        with:
+          mode: audit # runs torus audit and sends audit.completed
+          torus-ref: REPLACE_WITH_SHA
+          api-key: ${{ secrets.TORUS_API_KEY }}
+          endpoint: ${{ vars.TORUS_ENDPOINT }} # for example https://<host>/api
