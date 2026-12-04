@@ -18,34 +18,44 @@ function profileWith(lang: string | undefined): string {
   return file;
 }
 
-test("言語の決め方：TORUS_LANG → profile の lang → LC_ALL → LC_MESSAGES → LANG → 既定の en", () => {
+test("言語の決め方：TORUS_LANG → profile の lang → LC_ALL → LC_MESSAGES → LANG → OS の表示言語 → 既定の en", () => {
   const env = (e: Record<string, string>) => e as NodeJS.ProcessEnv;
-  assert.equal(resolveLang({ env: env({}) }), "en");
+  // OS の表示言語は、このテストを動かす PC に左右されないよう、既定では「読めない」に差し替える
+  const resolve = (opts: Parameters<typeof resolveLang>[0] = {}) => resolveLang({ osLocale: () => null, ...opts });
+  assert.equal(resolve({ env: env({}) }), "en");
   // ロケール：ja で始まれば ja、ほかの空でない値は en（C・POSIX も en）
-  assert.equal(resolveLang({ env: env({ LANG: "ja_JP.UTF-8" }) }), "ja");
-  assert.equal(resolveLang({ env: env({ LANG: "en_US.UTF-8" }) }), "en");
-  assert.equal(resolveLang({ env: env({ LANG: "C" }) }), "en");
-  assert.equal(resolveLang({ env: env({ LANG: "POSIX" }) }), "en");
-  assert.equal(resolveLang({ env: env({ LANG: "" }) }), "en");
+  assert.equal(resolve({ env: env({ LANG: "ja_JP.UTF-8" }) }), "ja");
+  assert.equal(resolve({ env: env({ LANG: "en_US.UTF-8" }) }), "en");
+  assert.equal(resolve({ env: env({ LANG: "C" }) }), "en");
+  assert.equal(resolve({ env: env({ LANG: "POSIX" }) }), "en");
+  assert.equal(resolve({ env: env({ LANG: "" }) }), "en");
   // LC_ALL > LC_MESSAGES > LANG（空の値は飛ばす）
-  assert.equal(resolveLang({ env: env({ LC_ALL: "en_US.UTF-8", LC_MESSAGES: "ja_JP", LANG: "ja_JP" }) }), "en");
-  assert.equal(resolveLang({ env: env({ LC_ALL: "", LC_MESSAGES: "ja_JP.UTF-8", LANG: "en_US" }) }), "ja");
-  assert.equal(resolveLang({ env: env({ LC_ALL: "", LC_MESSAGES: "", LANG: "ja_JP.UTF-8" }) }), "ja");
+  assert.equal(resolve({ env: env({ LC_ALL: "en_US.UTF-8", LC_MESSAGES: "ja_JP", LANG: "ja_JP" }) }), "en");
+  assert.equal(resolve({ env: env({ LC_ALL: "", LC_MESSAGES: "ja_JP.UTF-8", LANG: "en_US" }) }), "ja");
+  assert.equal(resolve({ env: env({ LC_ALL: "", LC_MESSAGES: "", LANG: "ja_JP.UTF-8" }) }), "ja");
   // profile の lang はロケールより優先
-  assert.equal(resolveLang({ profileFile: profileWith("ja"), env: env({ LANG: "en_US.UTF-8", LC_ALL: "en_US.UTF-8" }) }), "ja");
-  assert.equal(resolveLang({ profileFile: profileWith("en"), env: env({ LANG: "ja_JP.UTF-8" }) }), "en");
+  assert.equal(resolve({ profileFile: profileWith("ja"), env: env({ LANG: "en_US.UTF-8", LC_ALL: "en_US.UTF-8" }) }), "ja");
+  assert.equal(resolve({ profileFile: profileWith("en"), env: env({ LANG: "ja_JP.UTF-8" }) }), "en");
   // TORUS_LANG は profile より優先。ja・en 以外の値は無視して次へ
-  assert.equal(resolveLang({ profileFile: profileWith("en"), env: env({ TORUS_LANG: "ja" }) }), "ja");
-  assert.equal(resolveLang({ profileFile: profileWith("ja"), env: env({ TORUS_LANG: "en" }) }), "en");
-  assert.equal(resolveLang({ profileFile: profileWith("ja"), env: env({ TORUS_LANG: "fr" }) }), "ja");
-  assert.equal(resolveLang({ env: env({ TORUS_LANG: "fr", LANG: "ja_JP.UTF-8" }) }), "ja");
+  assert.equal(resolve({ profileFile: profileWith("en"), env: env({ TORUS_LANG: "ja" }) }), "ja");
+  assert.equal(resolve({ profileFile: profileWith("ja"), env: env({ TORUS_LANG: "en" }) }), "en");
+  assert.equal(resolve({ profileFile: profileWith("ja"), env: env({ TORUS_LANG: "fr" }) }), "ja");
+  assert.equal(resolve({ env: env({ TORUS_LANG: "fr", LANG: "ja_JP.UTF-8" }) }), "ja");
   // profile がない・読めない・lang がないときは、profile を飛ばして環境変数で決める
-  assert.equal(resolveLang({ profileFile: path.join(tmpDir(), "none.yaml"), env: env({ LANG: "ja_JP.UTF-8" }) }), "ja");
-  assert.equal(resolveLang({ profileFile: profileWith(undefined), env: env({ LANG: "ja_JP.UTF-8" }) }), "ja");
-  assert.equal(resolveLang({ profileFile: profileWith("fr"), env: env({ LANG: "ja_JP.UTF-8" }) }), "ja");
+  assert.equal(resolve({ profileFile: path.join(tmpDir(), "none.yaml"), env: env({ LANG: "ja_JP.UTF-8" }) }), "ja");
+  assert.equal(resolve({ profileFile: profileWith(undefined), env: env({ LANG: "ja_JP.UTF-8" }) }), "ja");
+  assert.equal(resolve({ profileFile: profileWith("fr"), env: env({ LANG: "ja_JP.UTF-8" }) }), "ja");
   const broken = path.join(tmpDir(), "profile.yaml");
   fs.writeFileSync(broken, "primary: [unclosed\n  : :");
-  assert.equal(resolveLang({ profileFile: broken, env: env({}) }), "en");
+  assert.equal(resolve({ profileFile: broken, env: env({}) }), "en");
+  // OS の表示言語：環境変数と profile のどれも決まらないときだけ使う
+  assert.equal(resolve({ env: env({}), osLocale: () => "ja-JP" }), "ja");
+  assert.equal(resolve({ env: env({ LANG: "" }), osLocale: () => "ja_JP" }), "ja");
+  assert.equal(resolve({ env: env({}), osLocale: () => "en-US" }), "en");
+  assert.equal(resolve({ env: env({}), osLocale: () => "zh-Hans-CN" }), "en");
+  assert.equal(resolve({ env: env({ LANG: "en_US.UTF-8" }), osLocale: () => "ja-JP" }), "en");
+  assert.equal(resolve({ profileFile: profileWith("en"), env: env({}), osLocale: () => "ja-JP" }), "en");
+  assert.equal(resolve({ env: env({ TORUS_LANG: "en" }), osLocale: () => "ja-JP" }), "en");
 });
 
 test("t：変数の置き換え、ja への退避、キーそのもの", () => {

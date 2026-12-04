@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
+import { readOsLocale } from "./oslocale.ts";
 import { PLUGIN_ROOT } from "./paths.ts";
 
 export type Lang = "ja" | "en";
@@ -38,10 +39,13 @@ export interface ResolveOptions {
   /** .torus/profile.yaml の場所。省略するか、読めないときは、profile を飛ばして環境変数で決める */
   profileFile?: string;
   env?: NodeJS.ProcessEnv;
+  /** OS の表示言語（例：ja-JP）を返す関数。省略時は readOsLocale。テストでは差し替えて、PC に左右されないようにする */
+  osLocale?: () => string | null;
 }
 
 /**
- * 言語の決め方（上ほど優先）：TORUS_LANG → profile.yaml の lang → LC_ALL → LC_MESSAGES → LANG → 既定（en）
+ * 言語の決め方（上ほど優先）：TORUS_LANG → profile.yaml の lang → LC_ALL → LC_MESSAGES → LANG → OS の表示言語 → 既定（en）。
+ * Mac の Claude Code などで LANG が空でも、PC の言語に合わせられるように、最後に OS の設定を見る
  */
 export function resolveLang(opts: ResolveOptions = {}): Lang {
   const env = opts.env ?? process.env;
@@ -53,7 +57,7 @@ export function resolveLang(opts: ResolveOptions = {}): Lang {
     const found = fromLocale(env[name]);
     if (found) return found;
   }
-  return DEFAULT_LANG;
+  return fromLocale((opts.osLocale ?? readOsLocale)() ?? undefined) ?? DEFAULT_LANG;
 }
 
 // torus-allow MNT-STATE-013: 言語はプロセスの入口で1回決める値で、全モジュールが t() で参照するため、モジュールの状態として持つ

@@ -195,14 +195,15 @@ Hooks never send anything. A failed send never changes the exit code; you get on
 
 ## Language
 
-The messages that people and AI agents read (CLI output, hook messages, the context given at session start, and the findings) can be shown in English or Japanese. The language is decided as follows, from highest priority to lowest:
+The messages that people and AI agents read (CLI output, hook messages, the context given at session start, and the findings) can be shown in English or Japanese. By default they follow the language of each person's computer. The language is decided as follows, from highest priority to lowest:
 
 1. The `TORUS_LANG` environment variable (`ja` or `en`; any other value is ignored)
 2. `lang` in `.torus/profile.yaml` (`ja` or `en`; optional)
 3. The locale: `LC_ALL`, then `LC_MESSAGES`, then `LANG` (a value starting with `ja` means Japanese; any other non-empty value, including `C` and `POSIX`, means English)
-4. The default, English (`en`)
+4. The display language of the operating system: on macOS, the first language in System Settings → General → Language & Region (read with `defaults read -g AppleLanguages`); on Windows and other systems, the locale that `Intl` reports. Because hooks run often, the answer is kept for a day in `~/.torus-code/os-locale.json`; on macOS it is read again as soon as the language setting changes
+5. The default, English (`en`)
 
-Write `lang` into the profile with `torus init --lang ja|en` or `torus style set --lang ja|en`. If you do not pass it, nothing is written and the language is detected automatically. To go back to Japanese when your shell does not set a Japanese locale, add `lang: ja` to `.torus/profile.yaml` or set `TORUS_LANG=ja`. Principle IDs, command names, and option names are the same in both languages.
+Step 4 matters when the shell or app does not set a locale, as in the Claude Code desktop app on macOS. Write `lang` into the profile (`torus init --lang ja|en` or `torus style set --lang ja|en`) only when everyone on the project should see the same language; if you do not pass it, nothing is written and each person sees their own computer's language. `TORUS_LANG` overrides everything for one person or one machine. Principle IDs, command names, and option names are the same in both languages.
 
 Each pack can carry English text in `locales/en.yaml`. When the language is English, the items found there replace the Japanese ones, and anything missing stays in Japanese.
 
