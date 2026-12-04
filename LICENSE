@@ -1,3 +1,10 @@
+This repository is licensed under the MIT License below, with one exception:
+the Team packs (packs marked `tier: pro`, currently packs/pro-fintech-web3/)
+are licensed under the Business Source License 1.1. The license for each Team
+pack is in the LICENSE file inside that pack's directory.
+
+-----------------------------------------------------------------------------
+
 MIT License
 
 Copyright (c) 2026 kogatec

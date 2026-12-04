@@ -3,7 +3,7 @@
   "version": "0.6.0",
   "private": true,
   "description": "Principle packs, automated checks, and a Claude Code plugin that keep AI coding agents true to the design style you choose, from development through maintenance",
-  "license": "MIT",
+  "license": "MIT AND BUSL-1.1",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/kogatec/torus-code.git"

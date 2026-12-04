@@ -4,7 +4,7 @@
   "version": "0.6.0",
   "description": "Keeps AI coding agents true to the design style you choose, from development through maintenance: principle packs, automated checks, and reviews",
   "author": { "name": "Torus Code" },
-  "license": "MIT",
+  "license": "MIT AND BUSL-1.1",
   "homepage": "https://github.com/kogatec/torus-code",
   "repository": "https://github.com/kogatec/torus-code",
   "keywords": ["design-principles", "code-quality", "static-analysis", "ast-grep", "security", "maintainability"],

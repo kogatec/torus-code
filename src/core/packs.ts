@@ -297,6 +297,7 @@ export function hashPackDir(dir: string): string {
   return h.digest("hex").slice(0, 16);
 }
 
+/** パックを写す（原則・ルール・翻訳と、パック自身のライセンスがあればそれも） */
 export function copyPack(srcDir: string, destDir: string): void {
   fs.rmSync(destDir, { recursive: true, force: true });
   for (const rel of listFiles(srcDir, isPackContent)) {
@@ -304,7 +305,13 @@ export function copyPack(srcDir: string, destDir: string): void {
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.copyFileSync(path.join(srcDir, rel), dest);
   }
+  // パック自身のライセンス（Team パックの BSL）は、写しにも必ず添える。中身のハッシュには入れない
+  const license = path.join(srcDir, PACK_LICENSE_FILE);
+  if (fs.existsSync(license)) fs.copyFileSync(license, path.join(destDir, PACK_LICENSE_FILE));
 }
+
+/** パックごとのライセンスの文書の名前（Team パックだけが持つ） */
+export const PACK_LICENSE_FILE = "LICENSE";
 
 export interface PackDiff {
   added: string[];

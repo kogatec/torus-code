@@ -189,7 +189,7 @@ Everything above works without Torus Cloud. If you use a Team plan, Torus Code c
 
 Hooks never send anything. A failed send never changes the exit code; you get one line about it (on stderr when you pass `--json`, so the JSON on stdout stays intact). If the check itself could not run to the end, nothing is sent and you are told so.
 
-**Team packs.** To choose a pack marked `tier: pro` with `torus init` or `torus style set` (as primary or secondary), your license must include `pack:<id>`. Without it the command stops and tells you how to get access. Once a pack has been copied into `.torus/packs`, hooks, `check` and `resolve` do not ask again, so they stay fast and work offline. The Team pack that ships today (`pro-fintech-web3`) is bundled in this repository and is distributed under this repository's license, like everything else here. The license check is advisory (see below), so moving the paid packs to a private distribution is a decision for the maintainer before anything is sold.
+**Team packs.** To choose a pack marked `tier: pro` with `torus init` or `torus style set` (as primary or secondary), your license must include `pack:<id>`. Without it the command stops and tells you how to get access. Once a pack has been copied into `.torus/packs`, hooks, `check` and `resolve` do not ask again, so they stay fast and work offline. The Team pack that ships today (`pro-fintech-web3`) is bundled in this repository but is licensed separately, under the Business Source License 1.1 (see [License](#license)). The license check is advisory (see below); the license terms are what decide who may use a Team pack for commercial work.
 
 **Offline behavior.** With no `TORUS_API_KEY` or no `TORUS_ENDPOINT` you run as OSS. The license check has a 3-second timeout and is not retried. If the server cannot be reached or answers badly, the last answer is used until it expires (`.torus/cache/license.json`, which stores only a SHA-256 of the key and the endpoint, and is used only when both match); otherwise you run as OSS. If the key is rejected, you run as OSS and the cache is removed. Each send times out after 5 seconds and is attempted at most 3 times in total (the first try included). Retries happen only after network errors, 5xx, 408 and 429, and every request carries an `Idempotency-Key`. Slack has no idempotency key, so for Slack webhooks only a failure to connect is retried; a timeout or a 5xx is not. Redirects (3xx) and other 4xx answers are never retried. License gating in an open-source CLI is advisory; the paid value is enforced on the server.
 
@@ -235,4 +235,10 @@ sh scripts/smoke-plugin.sh  # check that the hooks run in real Claude Code (in a
 
 ## License
 
-[MIT](LICENSE)
+- Everything in this repository except the Team packs: [MIT](LICENSE).
+- Team packs (packs marked `tier: pro`, currently `packs/pro-fintech-web3/`): [Business Source License 1.1](packs/pro-fintech-web3/LICENSE).
+  - Free for evaluation and for personal projects that are not commercial.
+  - Using a Team pack in the development of commercial software, including in CI, needs a paid license.
+  - Each version becomes MIT four years after it is first published under this license.
+
+Versions released before this change (up to 0.6.0) were published under MIT and stay under MIT.
