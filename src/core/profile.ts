@@ -2,6 +2,7 @@ import fs from "node:fs";
 import YAML from "yaml";
 import { t, type Lang } from "./i18n.ts";
 import { writeFileAtomic } from "./paths.ts";
+import { ATTACK_EVERY } from "./attack/limits.ts";
 import { ATTACK_MODES, type AttackMode } from "./attack/types.ts";
 
 export type Phase = "production" | "prototype";
@@ -17,6 +18,8 @@ export interface Profile {
   lang?: Lang;
   /** 終了時に攻撃役（torus-attacker）を頼む条件。省略すると auto（重要領域に当たったときだけ） */
   attackMode?: AttackMode;
+  /** 攻撃役を頼むまでの作業の回数（1〜100）。省略すると 5 */
+  attackEvery?: number;
   overrides: {
     /** default / advisory の原則だけ無効にできる */
     disable: string[];
@@ -43,6 +46,12 @@ function fail(msg: string): never {
   throw new Error(t("profile.err.prefix", { message: msg }));
 }
 
+/** attackEvery として使える値か（1 から上限までの整数） */
+function isAttackEvery(value: unknown): boolean {
+  return Number.isInteger(value) && (value as number) >= 1 && (value as number) <= ATTACK_EVERY.max;
+}
+
+/** profile.yaml の中身を読み、型と値を確かめる */
 export function parseProfile(text: string): Profile {
   const raw = (YAML.parse(text) ?? {}) as Record<string, any>;
   if (typeof raw.primary !== "string" || !raw.primary) fail(t("profile.err.primary"));
@@ -61,6 +70,10 @@ export function parseProfile(text: string): Profile {
   const lang: Lang | undefined = raw.lang;
   if (raw.attackMode !== undefined && !ATTACK_MODES.includes(raw.attackMode)) fail(t("profile.err.attackMode", { value: String(raw.attackMode) }));
   const attackMode: AttackMode | undefined = raw.attackMode;
+  const attackEvery = raw.attackEvery;
+  if (attackEvery !== undefined && !isAttackEvery(attackEvery)) {
+    fail(t("profile.err.attackEvery", { value: String(attackEvery), max: ATTACK_EVERY.max }));
+  }
   const overrides = raw.overrides ?? {};
   const paths: Record<string, { disable: string[] }> = {};
   for (const [glob, v] of Object.entries((overrides.paths ?? {}) as Record<string, any>)) {
@@ -74,6 +87,7 @@ export function parseProfile(text: string): Profile {
     review,
     ...(lang ? { lang } : {}),
     ...(attackMode ? { attackMode } : {}),
+    ...(attackEvery !== undefined ? { attackEvery: attackEvery as number } : {}),
     overrides: {
       disable: Array.isArray(overrides.disable) ? overrides.disable.map(String) : [],
       paths,

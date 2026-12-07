@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { CLEAN_CODE, runHookProc, setupProject, SQL_VIOLATION, write, type RunResult } from "./helpers.ts";
-import { FIXTURES, setAttackMode, writeRegistry } from "./attack-fixtures-helper.ts";
+import { CLEAN_CODE, git, runCli, runHookProc, setupProject, SQL_VIOLATION, write, type RunResult } from "./helpers.ts";
+import { FIXTURES, setAttackEvery, setAttackMode, writeRegistry } from "./attack-fixtures-helper.ts";
+import { parseProfile } from "../src/core/profile.ts";
 
 // Stop フック（§7）への組み込みを確かめる。フックの中ではテストを実行せず、登録簿を読むだけ。
 // 実装は Builder の作業中のため、ここは落ちてよい。
@@ -64,8 +65,9 @@ function attack(status: string, overrides: Record<string, unknown> = {}): Record
 
 // ---- 攻撃役の依頼（§7 の3） -----------------------------------------------------
 
-test("決済のファイルを変えて stop：攻撃役の依頼が1回だけ出る（auto の既定）", () => {
+test("決済のファイルを変えて stop：攻撃役の依頼が1回だけ出る（attackEvery: 1。続きの stop では出ない）", () => {
   const { root } = setupProject();
+  setAttackEvery(root, 1);
   writeFile(root, "s1", "src/payment/charge.ts", chargeSource());
 
   const first = json(stop(root, "s1"));
@@ -89,6 +91,7 @@ test("attackMode: enabled では、無関係な変更でも攻撃役を頼む。
 
   const enabled = setupProject();
   setAttackMode(enabled.root, "enabled");
+  setAttackEvery(enabled.root, 1);
   writeFile(enabled.root, "s1", "src/util.ts", CLEAN_CODE);
   const out = json(stop(enabled.root, "s1"));
   assert.equal(out?.decision, "block");
@@ -104,6 +107,7 @@ test("TORUS_ATTACK_DISABLE=1 では、決済の変更でも攻撃役を頼まな
 
 test("必須違反があるときは、違反の block が先で、攻撃の文が混ざらない。直したあとに攻撃役の依頼が出る", () => {
   const { root } = setupProject();
+  setAttackEvery(root, 1);
   writeFile(root, "s1", "src/payment/charge.ts", SQL_VIOLATION);
   const violation = json(stop(root, "s1"));
   assert.equal(violation?.decision, "block");
@@ -121,6 +125,7 @@ test("必須違反があるときは、違反の block が先で、攻撃の文�
 
 test("レビューの依頼（130 行）と攻撃役の依頼が同時に当たるとき、1つの block に両方の文が入る", () => {
   const { root } = setupProject();
+  setAttackEvery(root, 1);
   const big = Array.from({ length: 130 }, (_, i) => `export const v${i} = ${i};`).join("\n") + "\n";
   writeFile(root, "s1", "src/payment/charge.ts", big);
 
@@ -215,4 +220,63 @@ test("登録簿が壊れていたら、セッションごとに1回だけ止め�
   const second = stop(root, "s1");
   assert.equal(second.status, 0);
   assert.equal(second.stdout, "", "同じセッションで2回止めた");
+});
+
+// ---- 作業の回数を数えて頼む（attackEvery。既定は 5） -------------------------------
+
+/** git で最初のコミットを済ませ、その HEAD を返す（新しいコードの基準になる） */
+function committed(root: string): string {
+  git(root, "init", "-q");
+  git(root, "add", "-A");
+  git(root, "commit", "-q", "-m", "first");
+  return git(root, "rev-parse", "HEAD").trim();
+}
+
+/** 決済のファイルに1行足して書き、その応答を終える（重要領域を変えた作業1回） */
+function payWork(root: string, session: string, n: number): RunResult {
+  writeFile(root, session, "src/payment/charge.ts", `${chargeSource()}\nexport const work${n} = ${n};\n`);
+  return stop(root, session);
+}
+
+test("重要領域を変えた作業が5回たまったら（セッションをまたいでも）、5回目の終了時に、前回からの新しいコードだけを攻撃するよう頼む。頼んだあとは数え直す", () => {
+  const { root } = setupProject();
+  const base = committed(root);
+  for (let i = 1; i <= 3; i++) assert.ok(!payWork(root, "w1", i).stdout.includes(ATTACKER), `${i} 回目で頼んだ`);
+  assert.ok(!payWork(root, "w2", 4).stdout.includes(ATTACKER), "4 回目で頼んだ");
+  const fifth = json(payWork(root, "w2", 5));
+  assert.equal(fifth?.decision, "block");
+  assert.ok(fifth.reason.includes(ATTACKER), fifth.reason);
+  assert.ok(fifth.reason.includes(`torus attack --diff ${base}`), fifth.reason);
+  for (let i = 6; i <= 9; i++) assert.ok(!payWork(root, "w2", i).stdout.includes(ATTACKER), `頼んだあとの ${i - 5} 回目で頼んだ`);
+});
+
+test("重要領域を変えていない終了（変更のない続き・関係ないファイルだけの変更）は、作業として数えない", () => {
+  const { root } = setupProject();
+  setAttackEvery(root, 2);
+  assert.ok(!payWork(root, "w3", 1).stdout.includes(ATTACKER));
+  assert.ok(!stop(root, "w3").stdout.includes(ATTACKER), "変更のない終了を数えた");
+  writeFile(root, "w3", "src/util.ts", CLEAN_CODE);
+  assert.ok(!stop(root, "w3").stdout.includes(ATTACKER), "関係ないファイルの変更を数えた");
+  assert.ok(payWork(root, "w3", 2).stdout.includes(ATTACKER), "2 回目の作業で頼まなかった");
+});
+
+test("torus attack window：数えた作業と材料のコマンドを示し、--start で数え直す（手動で攻撃するとき）", () => {
+  const { root } = setupProject();
+  const base = committed(root);
+  payWork(root, "w4", 1);
+  payWork(root, "w4", 2);
+  const status = JSON.parse(runCli(["attack", "window", "--json", "--project", root], { cwd: root }).stdout) as { count: number; every: number; command: string };
+  assert.deepEqual(status, { ...status, count: 2, every: 5, command: `torus attack --diff ${base}` });
+  const started = runCli(["attack", "window", "--start", "--project", root], { cwd: root });
+  assert.equal(started.status, 0, started.stderr);
+  assert.ok(started.stdout.includes(`torus attack --diff ${base}`), started.stdout);
+  const after = JSON.parse(runCli(["attack", "window", "--json", "--project", root], { cwd: root }).stdout) as { count: number };
+  assert.equal(after.count, 0);
+});
+
+test("profile.yaml の attackEvery は 1〜100 の整数だけを受け付け、省略すると持たない（既定の 5 を使う）", () => {
+  const base = "primary: security-resilience\n";
+  assert.equal(parseProfile(base).attackEvery, undefined);
+  assert.equal(parseProfile(`${base}attackEvery: 3\n`).attackEvery, 3);
+  for (const bad of ["0", "101", "2.5", "abc"]) assert.throws(() => parseProfile(`${base}attackEvery: ${bad}\n`), /attackEvery/, bad);
 });

@@ -8,14 +8,14 @@ tools: Read, Grep, Glob, Bash, Write
 
 ## 手順
 
-1. `torus attack --changed` を実行する（コミットしたあとなら `torus attack --diff <ref>`）。重要領域、攻撃してよい範囲、すでに登録された攻撃、書き方の雛形、git diff が出る。
+1. 依頼の文に「材料のコマンド」（`torus attack --diff <ref>` など）があれば、それを実行する。前回の攻撃のあとに増えた新しいコードだけが出るので、攻撃するのはその差分だけにする。なければ `torus attack --changed` を実行する（コミットしたあとなら `torus attack --diff <ref>`）。重要領域、攻撃してよい範囲、すでに登録された攻撃、書き方の雛形、git diff が出る。
 2. 重要領域ごとに、本体のコードを Read で読み、攻撃の仮説を立てる：二重実行・冪等性、権限の抜け、他人のデータへの到達、署名の検証漏れ、競合、金額の改ざん、再送。
 3. 仮説ごとに、雛形に沿ってテストを書く。1ファイルに2種類入れる。
    - `baseline: ...` 正常な使い方が動くこと（対象のコードを読み込めて、正常系が通ること）
    - `attack: ...` 攻撃を実行し、防御されているべき性質を assert する（穴があれば assert が落ちる）
    上限は1回に5本。ファイル名は `<slug>.test.ts`（python は `<slug>_test.py`）、slug は英小文字・数字・`-` だけ。
 4. `torus attack record --file <テスト> --title <題> --category <カテゴリ> --target <ファイル> --scenario <筋書き> --fix <直し方>` で登録する。`record` はテストを `.torus/attacks/tests/ATK-xxxx-<slug>.test.ts`（python は `ATK-xxxx_<slug>_test.py`）へ**改名して移す**。元のファイルは残らない（移した先のパスが出力される。以後はそのパスを使う）。
-5. `torus attack run --id ATK-xxxx` で実行し、結果を確かめる。穴がなく防御されていたものは、`torus attack record ... --expect-defended` で回帰テストとして残す。仮説を試したら防御されていた場合は、そのまま回帰として残す。
+5. `torus attack run --id ATK-xxxx` で、新しく登録した攻撃だけを実行して結果を確かめる。登録済みの攻撃すべて（`torus attack run`）は、最後に1回だけ回す。穴がなく防御されていたものは、`torus attack record ... --expect-defended` で回帰テストとして残す。仮説を試したら防御されていた場合は、そのまま回帰として残す。
 
    ```
    torus attack record --file .torus/attacks/tests/auth-owner-check.test.ts --title "他人の注文の更新" --category auth --target src/orders/update.ts --scenario "別の利用者の ID で更新する" --fix "（すでに防御済み）" --expect-defended
@@ -25,6 +25,7 @@ tools: Read, Grep, Glob, Bash, Write
 
 ## 守ること
 
+- 時間の目安は 15 分。超えそうなら新しい仮説は足さず、試したところまでで報告する。
 - Bash で使ってよいのは `torus attack ...` と `git diff`・`git status`・`git log` だけ。curl・wget などの外部通信、環境変数や `.env` の読み取り、登録簿（`.torus/attacks/registry.json`）や登録済みテスト（`ATK-` で始まるもの）の直接の編集はしない。フックも拒む。
 - 下書きは `.torus/attacks/tests/` の中にだけ書く。名前は `ATK-` で始まらないものにする。登録済みのテストを作り直したいときは、下書きを書いて `torus attack record --replace <ID> ...` を使う。
 - `skip`・`todo`・`process.exit`・`pytest.mark.xfail` などでテストを飛ばさない。`record` が拒否し、飛ばされた attack は「判定できない」になる。

@@ -14,6 +14,12 @@ export const ATTACK_LIMITS = {
   maxFixRounds: 3,
 } as const;
 
+/**
+ * 攻撃役を頼むまでの作業の回数（profile.yaml の attackEvery の既定値と上限）。作業とは、重要領域のファイルを
+ * Edit・Write で変えた応答のこと。毎回頼むと攻撃役（1回 15〜30 分）が重いので、たまった新しいコードをまとめて攻撃させる
+ */
+export const ATTACK_EVERY = { default: 5, max: 100 } as const;
+
 /** 同じ攻撃で止める回数（セッションごと）。既存の MAX_BLOCKS とは別 */
 export const MAX_ATTACK_BLOCKS = 2;
 

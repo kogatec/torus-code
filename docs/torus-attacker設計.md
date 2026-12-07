@@ -29,11 +29,13 @@
 
 | 値 | 意味 |
 |---|---|
-| `auto`（既定） | 終了時に、この作業の変更に重要領域（§4）が含まれるときだけ攻撃役を頼む |
-| `enabled` | 対応言語のコードを1つでも変えたら、毎回（セッションごとに1回）頼む |
+| `auto`（既定） | 重要領域（§4）のファイルを変えた作業を数え、`attackEvery` 回たまったら、終了時に攻撃役を頼む |
+| `enabled` | 対応言語のどのファイルを変えた作業も数え、`attackEvery` 回たまったら頼む |
 | `off` | フックは頼みも止めもしない。明示の `torus attack ...` は動く |
 
-起動のしかたは3つ：(1) `attackMode: enabled`、(2) `auto` で重要領域に当たった、(3) 利用者・AI が `torus attack` を叩いた（attackMode によらず動く）。
+起動のしかたは3つ：(1) `attackMode: enabled` で作業が `attackEvery` 回たまった、(2) `auto` で重要領域を変えた作業が `attackEvery` 回たまった、(3) 利用者・AI が `/torus-code:attack` か `torus attack` を叩いた（attackMode によらず動く）。
+
+**作業の数え方**（`attackEvery`。`Profile.attackEvery?: number`、1〜100 の整数、省略時は 5。範囲外は `profile.err.attackEvery`）：終了時のフックはセッションの終わりではなく応答ごとに動くので、セッションの数ではなく、変更のあった応答を数える。応答ごとに、そのセッションで攻撃の対象になるファイル（`auto` は重要領域に当たるもの、`enabled` は対応言語のもの）に Edit・Write で書いた行数の合計（`FileState.changedLines`）を求め、前に見たときより増えていれば1回と数える（変更のない続き・関係ないファイルだけの変更は数えない）。差分はセッションを始めたときの HEAD（`meta.baseHead`）から見る。数は `.torus/cache/attack-window.json`（`window.ts`：`base`＝窓を始めたときの HEAD、`count`、`seen`＝セッションごとの前の合計。最大 50 セッション）に、手元だけの記録として残す。`attackEvery` 回たまったら攻撃役を頼み、材料のコマンド（`torus attack --diff <base>`。基準がなければ `--changed`）を添えて、前回の攻撃のあとの新しいコードだけを攻撃させる。頼んだら窓を今の HEAD から始め直す。手で攻撃するときは `torus attack window --start`（材料のコマンドを示して数え直す。`/torus-code:attack` が使う）。理由：毎回頼むと攻撃役（1回 15〜30 分）が重いので、たまった新しいコードをまとめて攻撃させる。
 
 全部を止める手段：`attackMode: off`（フック）／環境変数 `TORUS_ATTACK_DISABLE=1`（フックも `torus attack` も何もせず、注意の1行を出して終了コード 0）。
 
@@ -63,7 +65,7 @@
 | auth | `(^\|/)(auth\w*\|login\|logout\|session\w*\|permissions?\|rbac\|acl\|guards?\|policies\|policy\|oauth\|jwt)(/\|\.\|-\|_)` | `\b(isAdmin\|is_admin\|hasRole\|has_role\|authorize\|checkPermission\|check_permission\|req\.user\|currentUser\|current_user)\b` | ts/js：`jwt\.(sign\|verify)`、py：`@login_required\|@permission_required`、go：`\.Context\(\)\.Value\(.*[Uu]ser`、java：`@PreAuthorize\|@Secured`、rust：`Claims\b` |
 | payment | `(^\|/)(payments?\|billing\|checkout\|charges?\|invoices?\|refunds?\|orders?\|wallet\|ledger)(/\|\.\|-\|_)` | `\b(charge\|refund\|payout\|transfer\|capture\|amount\|balance\|price\|idempotency[-_ ]?key)\b` かつ同じ行に `[=(:+\-]`（変数名だけの行を除く） | `stripe\.`、`paymentIntents?\.` |
 | external_api | `(^\|/)(clients?\|integrations?\|webhooks?\|adapters?\|gateway)(/\|\.\|-\|_)` | `\b(fetch\|axios\|requests\.(get\|post\|put\|delete)\|http\.(Get\|Post)\|reqwest::\|HttpClient\|RestTemplate\|urllib\.request)\b`、`https?://[^'"\s]+` | webhook の署名確認まわり：`x-.*-signature` |
-| db_write | `(^\|/)(migrations?\|repositor(y\|ies)\|dao\|models?\|db\|database)(/\|\.\|-\|_)`（`repo.ts` のような短い名前は含めない） | `\b(INSERT\s+INTO\|UPDATE\s+\w+\s+SET\|DELETE\s+FROM\|UPSERT\|REPLACE\s+INTO)\b`（大文字小文字無視）、`\.(save\|create\|createMany\|update\|updateMany\|upsert\|delete\|destroy\|bulkCreate)\(`、`\.(add\|commit\|merge\|bulk_create)\(` | rust：`diesel::(insert\|update\|delete)`、`sqlx::query!?\(\s*"(INSERT\|UPDATE\|DELETE)`、java：`@Transactional\|\.persist\(` |
+| db_write | `(^\|/)(migrations?\|repositor(y\|ies)\|dao\|models?\|db\|database)(/\|\.\|-\|_)`（`repo.ts` のような短い名前は含めない） | `\b(INSERT\s+INTO\|UPDATE\s+\w+\s+SET\|DELETE\s+FROM\|UPSERT\|REPLACE\s+INTO)\b`（大文字小文字無視）、`\.(save\|create\|createMany\|update\|updateMany\|upsert\|delete\|destroy\|bulkCreate)\(`（ハッシュの `createHash(...).update(`・`hash.update(`・`hmac.update(` と `Object.create(` は除く）、python だけ `\.(add\|commit\|merge\|bulk_create)\(`（JS の Set・Map などの `.add(` を拾わない） | rust：`diesel::(insert\|update\|delete)`、`sqlx::query!?\(\s*"(INSERT\|UPDATE\|DELETE)`、java：`@Transactional\|\.persist\(` |
 | crypto | `(^\|/)(crypto\|signing\|signatures?\|keys?\|secrets?\|tokens?\|hash\w*)(/\|\.\|-\|_)` | `\b(createHmac\|createSign\|createVerify\|timingSafeEqual\|hmac\|pbkdf2\|bcrypt\|argon2\|scrypt\|AES\|RSA\|ed25519\|sign\|verify)\b`、`\b(Math\.random\|rand::random\|random\.random)\b` と `token\|secret\|key` が同じ行 | py：`hashlib\.(md5\|sha1)`、go：`crypto/(md5\|sha1)` |
 
 注意：既存の試験の素材（`SQL_VIOLATION` の `db.query(\`SELECT ...\`)`、`CLEAN_CODE`、`src/repo.ts`・`src/big.ts`・`src/old.ts`）は、どのカテゴリにも当たらない。`SELECT` と素の `.query(` は db_write に入れない（読み取りは対象外。SQL の組み立ては既存の SEC-INJ-002 が見る）。
@@ -180,7 +182,7 @@ torus attack run [--id ATK-xxxx]
 3. **攻撃役の依頼**と**レビューの依頼**：どちらも「頼む」ときは、1つの block にまとめる（攻撃の文、空行、レビューの文）。Claude Code は `stop_hook_active` の続きでは止めないので、別々に出すと2つ目が出せないため。依頼したら meta に `attackRequested: true`（レビューは今のまま `reviewRequested: true`）を書く。
 4. どれもなければ、今のまま ledger に `stop` を書く。
 
-**依頼の条件**（`attackRequest`）：`attackMode !== "off"` かつ meta の `attackRequested` が偽（セッションごと・プロジェクトごとに1回。複数プロジェクトは `reviewRequest` と同じく、該当するものをまとめ、`hook.attackProjects` で並べる）かつ次のどちらか：`enabled` で対応言語のファイルが1つでもある、または `auto` で `detectAreas`（§4）が1件以上当たる。`TORUS_ATTACK_DISABLE=1` と `TORUS_ATTACK=1`（試験実行中）では何もしない。登録簿の読み書き失敗や例外は握りつぶして `null`（`runHook` の方針どおり、セッションを壊さない）。
+**依頼の条件**（`attackRequest`）：`attackMode !== "off"` かつ `attackRounds` が上限未満で、この応答を作業として数えた結果、前回の攻撃のあとの作業が `attackEvery` 回に達したとき（§2 の作業の数え方）。頼んだら `attackRequested: true` を書き、窓を始め直す。文には `hook.attackMaterial`（材料のコマンド）を添える。複数プロジェクトは、該当するものをまとめ、プロジェクトごとに `hook.attackMaterialProject` で材料のコマンドを並べる。`TORUS_ATTACK_DISABLE=1` と `TORUS_ATTACK=1`（試験実行中）では何もしない。登録簿の読み書き失敗や例外は握りつぶして `null`（`runHook` の方針どおり、セッションを壊さない）。
 
 **フックでテストを実行しない**。やるのは登録簿 JSON の読み取りと、触ったファイル（最大 20）の正規表現の走査だけ。
 

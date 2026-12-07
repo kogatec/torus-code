@@ -4,13 +4,14 @@ import path from "node:path";
 import { t } from "../i18n.ts";
 import { languageOf, relativeToRoot, type Language, type ProjectPaths } from "../paths.ts";
 import type { Profile } from "../profile.ts";
-import { ATTACK_LIMITS, ATTACK_TEST_DIR, TEST_NAME_PATTERNS } from "./limits.ts";
+import { ATTACK_EVERY, ATTACK_LIMITS, ATTACK_TEST_DIR, TEST_NAME_PATTERNS } from "./limits.ts";
 import { lintAttackSource } from "./lint.ts";
 import { changedFiles, collectMaterial, renderMaterial } from "./material.ts";
 import { activeCount, readRegistry, transition, writeRegistry } from "./registry.ts";
 import { exitCodeOf, overallOutcome, renderRunJson, renderRunReport, renderStatus, type RunItem } from "./report.ts";
 import { RUNNERS, checkRunEnvironment, refusalFor, runAttack } from "./runner.ts";
 import { ATTACK_CATEGORIES, type AttackCategory, type AttackEntry } from "./types.ts";
+import { materialCommand, restartWindow, windowOrNew } from "./window.ts";
 
 /** 終了コード（設計 §5） */
 export const EXIT = { ok: 0, demonstrated: 1, usage: 2, refused: 3, inconclusive: 4 } as const;
@@ -36,6 +37,8 @@ export interface AttackArgs {
   /** 登録済みの攻撃のテストを作り直して登録し直す（ID） */
   replace?: string;
   reason?: string;
+  /** window：材料のコマンドを示して、前回の攻撃のあとの作業の数を 0 に戻す（手で攻撃を始めるとき） */
+  start?: boolean;
   positionals: string[];
 }
 
@@ -59,6 +62,24 @@ export function attackMaterial(paths: ProjectPaths, profile: Profile, args: Atta
     return EXIT.ok;
   }
   out(renderMaterial(material));
+  return EXIT.ok;
+}
+
+/**
+ * 前回の攻撃のあとの作業の数と、新しいコードの材料のコマンドを示す（`torus attack window [--start] [--json]`）。
+ * --start なら、材料のコマンドを示してから数え直す（手で攻撃を始めるとき。/torus-code:attack が使う）
+ */
+export function attackWindow(paths: ProjectPaths, profile: Profile, args: AttackArgs): number {
+  if (disabledNotice()) return EXIT.ok;
+  const window = windowOrNew(paths);
+  const every = profile.attackEvery ?? ATTACK_EVERY.default;
+  const command = materialCommand(window);
+  if (args.start) restartWindow(paths);
+  if (args.json) {
+    out(JSON.stringify({ base: window.base, count: window.count, every, command, restarted: Boolean(args.start) }, null, 2));
+    return EXIT.ok;
+  }
+  out(args.start ? t("cli.attack.window.started", { command }) : t("cli.attack.window.status", { count: window.count, every, command }));
   return EXIT.ok;
 }
 

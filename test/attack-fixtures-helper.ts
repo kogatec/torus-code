@@ -86,3 +86,8 @@ export function writeRegistry(root: string, attacks: Record<string, unknown>[]):
 export function setAttackMode(root: string, mode: "auto" | "enabled" | "off"): void {
   fs.appendFileSync(path.join(root, ".torus", "profile.yaml"), `attackMode: ${mode}\n`);
 }
+
+/** プロファイルの attackEvery（攻撃役を頼むまでの作業の回数）を書き足す */
+export function setAttackEvery(root: string, every: number): void {
+  fs.appendFileSync(path.join(root, ".torus", "profile.yaml"), `attackEvery: ${every}\n`);
+}

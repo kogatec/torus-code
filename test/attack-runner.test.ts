@@ -260,7 +260,7 @@ test("上限：有効な攻撃は全体で50件まで（waived は数えない�
 function stopTarget(root: string, attackMode: "auto" | "enabled" | "off" = "auto", files = ["src/payment/charge.ts"]): AttackStopTarget {
   return {
     paths: projectPaths(root),
-    compiled: { profile: { attackMode } },
+    compiled: { profile: { attackMode, attackEvery: 1 } },
     states: files.map((file) => ({ file, existedAtStart: false, firstBaseline: [], lastBaseline: [], blockedCounts: {}, changedLines: 1, contextShown: false })),
   };
 }

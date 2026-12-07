@@ -5,6 +5,7 @@ export { registryFile, readRegistry, writeRegistry, transition, activeCount, typ
 export { lintAttackSource, type LintIssue } from "./lint.ts";
 export { runAttack, parseResults, classify, checkRunEnvironment, buildEnv, RUNNERS, type AttackRun, type TestResult } from "./runner.ts";
 export { attackStop, type AttackStopTarget } from "./stop.ts";
-export { attackRecord, attackRun, attackStatus, attackWaive, attackMaterial, EXIT } from "./commands.ts";
+export { attackRecord, attackRun, attackStatus, attackWaive, attackWindow, attackMaterial, EXIT } from "./commands.ts";
+export { countWork, materialCommand, readWindow, restartWindow, windowOrNew, type AttackWindow } from "./window.ts";
 export { refusalFor, safeTestPath, timeoutMsFrom } from "./runner.ts";
 export { guardAttackFiles, isProtectedAttackPath } from "./guard.ts";

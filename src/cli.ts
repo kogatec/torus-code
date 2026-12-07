@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline/promises";
 import { parseArgs } from "node:util";
-import { attackMaterial, attackRecord, attackRun, attackStatus, attackWaive, type AttackArgs } from "./core/attack/commands.ts";
+import { attackMaterial, attackRecord, attackRun, attackStatus, attackWaive, attackWindow, type AttackArgs } from "./core/attack/commands.ts";
 import { assertPackEntitlements, renderCloudStatus, reportResult } from "./core/cloud-ops.ts";
 import { check, type CheckResult, type Finding } from "./core/checker.ts";
 import { exportAgentsMd, exportCursorRules, exportGitHook } from "./core/exporters.ts";
@@ -646,7 +646,7 @@ function cmdReviewContext(args: string[]): number {
   return 0;
 }
 
-const ATTACK_ACTIONS = new Set(["run", "record", "status", "waive"]);
+const ATTACK_ACTIONS = new Set(["run", "record", "status", "waive", "window"]);
 
 /** `torus attack`：材料の提示・登録・実行・一覧・受け入れ。処理は src/core/attack/ にあり、ここは引数を解釈して振り分けるだけ */
 async function cmdAttack(args: string[]): Promise<number> {
@@ -665,6 +665,7 @@ async function cmdAttack(args: string[]): Promise<number> {
     "expect-defended": { type: "boolean" },
     replace: { type: "string" },
     reason: { type: "string" },
+    start: { type: "boolean" },
   });
   const paths = configuredPaths(values);
   const given: AttackArgs = { ...values, positionals };
@@ -677,6 +678,8 @@ async function cmdAttack(args: string[]): Promise<number> {
       return attackStatus(paths, given);
     case "waive":
       return attackWaive(paths, given);
+    case "window":
+      return attackWindow(paths, loadCompiled(paths).profile, given);
     default:
       return attackMaterial(paths, loadCompiled(paths).profile, given);
   }

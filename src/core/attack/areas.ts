@@ -4,10 +4,11 @@ import { git } from "../git.ts";
 import { languageOf, type Language } from "../paths.ts";
 import type { AreaCategory, AreaHit } from "./types.ts";
 
-/** 行のパターン。also があれば、同じ行にそれにも当たるときだけ当たる。langs があればその言語のファイルだけ */
+/** 行のパターン。also があれば、同じ行にそれにも当たるときだけ当たる。not があれば、それに当たる行は外す。langs があればその言語のファイルだけ */
 interface LinePattern {
   re: RegExp;
   also?: RegExp;
+  not?: RegExp;
   langs?: Language[];
 }
 interface AreaDef {
@@ -49,8 +50,10 @@ export const AREAS: Record<AreaCategory, AreaDef> = {
     path: /(^|\/)(migrations?|repositor(y|ies)|dao|models?|db|database)(\/|\.|-|_)/i,
     lines: [
       { re: /\b(INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM|UPSERT|REPLACE\s+INTO)\b/i },
-      { re: /\.(save|create|createMany|update|updateMany|upsert|delete|destroy|bulkCreate)\(/ },
-      { re: /\.(add|commit|merge|bulk_create)\(/ },
+      // ハッシュの update（createHash(...).update(...)・hash.update(...)）と Object.create(...) は DB の書き込みではない
+      { re: /\.(save|create|createMany|update|updateMany|upsert|delete|destroy|bulkCreate)\(/, not: /\b(createHash|createHmac)\(|\b(hash|hmac|hasher)\.update\(|\bObject\.create\(/ },
+      // add・commit・merge は Python の ORM（SQLAlchemy の session.add など）。JS では Set・Map・classList などに多い
+      { re: /\.(add|commit|merge|bulk_create)\(/, langs: ["python"] },
       { re: /diesel::(insert|update|delete)|sqlx::query!?\(\s*"(INSERT|UPDATE|DELETE)/, langs: ["rust"] },
       { re: /@Transactional|\.persist\(/, langs: ["java"] },
     ],
@@ -127,7 +130,10 @@ function linesToScan({ root, ref, file, content, opts }: ScanTarget): AddedLine[
 
 function lineMatches(p: LinePattern, text: string, lang: Language | null): boolean {
   if (p.langs && (lang === null || !p.langs.includes(lang))) return false;
-  return p.re.test(text) && (p.also === undefined || p.also.test(text));
+  if (!p.re.test(text)) return false;
+  const withAlso = p.also === undefined || p.also.test(text);
+  const notExcluded = p.not === undefined || !p.not.test(text);
+  return withAlso && notExcluded;
 }
 
 const DEFS = Object.entries(AREAS) as [AreaCategory, AreaDef][];

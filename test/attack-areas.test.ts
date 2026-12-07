@@ -63,3 +63,21 @@ test("payment の行は、変数名だけの行には当たらない", () => {
   const hits = detectAreas(root, null, ["src/m.ts"], { newFiles: new Set(["src/m.ts"]) });
   assert.deepEqual(hits.map((h) => h.line), [2]);
 });
+
+
+test("ハッシュの update・Set の add・Object.create は DB の書き込みとみなさない。ORM の update と Python の session.add はみなす", () => {
+  const root = tmpDir();
+  write(root, "src/digest.ts", [
+    'const h = crypto.createHash("sha256").update(text).digest("hex");',
+    "hash.update(chunk);",
+    "seen.add(id);",
+    "const empty = Object.create(null);",
+  ].join("\n") + "\n");
+  write(root, "src/users.ts", "export function save(db: Db, id: string) { return db.user.update({ where: { id } }); }\n");
+  write(root, "app/store.py", "def save(session, user):\n    session.add(user)\n");
+  const files = ["src/digest.ts", "src/users.ts", "app/store.py"];
+  const hits = detectAreas(root, null, files, { newFiles: new Set(files) });
+  assert.deepEqual(hits.filter((h) => h.file === "src/digest.ts").map((h) => h.category), [], "ハッシュや Set を DB の書き込みとみなした");
+  assert.deepEqual(categories(hits.filter((h) => h.file === "src/users.ts")), ["db_write"]);
+  assert.deepEqual(categories(hits.filter((h) => h.file === "app/store.py")), ["db_write"]);
+});

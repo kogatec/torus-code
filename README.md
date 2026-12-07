@@ -38,6 +38,7 @@ To set up or change the configuration later, use these commands:
 | `/torus-code:check` | Check what you changed and fix violations |
 | `/torus-code:audit` | Audit the whole project |
 | `/torus-code:explain <ID>` | Show a principle's rationale, how it is checked, and examples |
+| `/torus-code:attack` | Attack only the code added since the last attack, right now (without waiting for the automatic request) |
 
 Once configured, the following happens automatically:
 
@@ -85,14 +86,17 @@ An attack test asserts a property that a defense must have, so a failing test me
 | `torus attack run [--id ATK-xxxx] [--changed] [--json]` | Runs the tests and judges them. Exit code 0: nothing demonstrated, 1: an attack is demonstrated, 4: inconclusive, 3: refused by a safety measure, 2: usage error |
 | `torus attack status [--json]` | Lists the registry |
 | `torus attack waive <ID> --reason <text>` | A human accepts an attack (the agent never uses this) |
+| `torus attack window [--start] [--json]` | Shows the work counted since the last attack and the material command for the new code. `--start` prints the command and starts counting again (used by `/torus-code:attack`) |
 
 **Judging.** A run is `exploited` only if every `baseline:` test passes and at least one `attack:` test fails with an assertion error. A syntax error, a failed baseline, a `TypeError`, a timeout, or a missing runner is `inconclusive`, never a demonstrated hole. An attack that has never been seen failing is also `inconclusive` (`never-failed`) unless it was registered with `--expect-defended`. Supported runners: TypeScript and JavaScript (Node's built-in test runner) and Python (pytest, skipped when it is not installed). Rust, Go, and Java are detected as critical areas but cannot be run yet.
 
-**When it triggers.** Set `attackMode` in `.torus/profile.yaml`:
+**When it triggers.** The Stop hook runs after every response, so it counts *work*: each response that changed the files to attack through Edit or Write (responses without new changes there are not counted). When the work since the last attack reaches `attackEvery` (default 5, from 1 to 100) in `.torus/profile.yaml`, it asks for the attacker and gives it a material command (`torus attack --diff <commit>`), so that only the code added since the last attack is attacked. Then it starts counting again. The count is kept for each checkout in `.torus/cache/attack-window.json`. Set `attackMode` to choose what counts:
 
-- `auto` (default): when the Stop hook sees critical areas in the work, it asks for the attacker once per session
-- `enabled`: asks once per session whenever any supported-language code changed
-- `off`: the hook neither asks nor blocks (explicit `torus attack ...` still works)
+- `auto` (default): work that changed critical areas
+- `enabled`: work that changed any supported-language code
+- `off`: the hook neither asks nor blocks (explicit `torus attack ...` and `/torus-code:attack` still work)
+
+`attackEvery: 1` asks after every such piece of work. The attacker is told to aim for about 15 minutes, to run only its new attacks while it works, and to run every registered attack once at the end. Hash updates such as `createHash(...).update(...)`, `Object.create(...)`, and JavaScript `.add(...)` calls (Set, Map) do not count as DB writes.
 
 The hook never runs tests; it reads the registry. It blocks finishing only while a demonstrated, unfixed attack exists (at most 2 times per attack per session, and not after 3 failed fix rounds). `TORUS_ATTACK_DISABLE=1` turns everything off.
 
@@ -134,7 +138,7 @@ Checks run on ast-grep.
 
 | File | Contents | Commit it? |
 |---|---|---|
-| `profile.yaml` | Primary and secondary styles, phase, review mode, attack mode (`attackMode`), language (`lang`), disabled principles, excluded paths | Yes |
+| `profile.yaml` | Primary and secondary styles, phase, review mode, when to attack (`attackMode`, `attackEvery`), language (`lang`), disabled principles, excluded paths | Yes |
 | `lock.json` | Versions and hashes of the packs in use | Yes |
 | `packs/` | Packs copied into the project (edit them if needed, then run `torus lock`) | Yes |
 | `attacks/` | Attack tests (`tests/`) and the attack registry (`registry.json`). They double as regression tests | Yes |
