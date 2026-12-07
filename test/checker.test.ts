@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { changedLineRanges, check, diffFingerprints, type Finding } from "../src/core/checker.ts";
 import { readProfile, writeProfile } from "../src/core/profile.ts";
 import { loadCompiled } from "../src/core/resolve.ts";
-import { CLEAN_CODE, git, setupProject, SQL_VIOLATION, write } from "./helpers.ts";
+import { breakCompiledRule, CLEAN_CODE, git, setupProject, SQL_VIOLATION, write } from "./helpers.ts";
 
 function inj(result: { findings: Finding[] }): Finding[] {
   return result.findings.filter((f) => f.principle === "SEC-INJ-002");
@@ -122,7 +122,7 @@ test("パックが javascript を宣言していなければ（古い版のパ�
     fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(/^languages: .*$/m, "languages: [typescript, python]"));
   }
   const compiled = loadCompiled(paths);
-  assert.equal(compiled.sgconfigs.javascript, undefined);
+  assert.ok(compiled.astGrep.every((r) => r.sgconfigs.javascript === undefined));
   write(root, "web/find.js", JS_SQL);
   write(root, "src/find.ts", SQL_VIOLATION);
   assert.deepEqual(inj(check(paths, compiled)).map((f) => f.file), ["src/find.ts"]);
@@ -133,7 +133,20 @@ test("パックが javascript を宣言していなければ（古い版のパ�
     filesScanned: 0,
     errors: [],
     notes: [],
+    packsScanned: [],
+    packsFailed: [],
   });
+});
+
+test("1つのパックの検査が失敗しても、ほかのパックの指摘は出し、失敗はそのパックの名前とともに errors に書く", () => {
+  const { root, paths, compiled } = setupProject();
+  write(root, "src/repo.ts", SQL_VIOLATION);
+  breakCompiledRule(paths, { onlyPack: "maintainable" });
+  const result = check(paths, compiled, { paths: ["src/repo.ts"] });
+  assert.equal(inj(result).length, 1, "中核のパックの指摘が出ない");
+  assert.deepEqual(result.packsScanned, ["security-resilience"]);
+  assert.deepEqual(result.packsFailed, ["maintainable"]);
+  assert.ok(result.errors.some((e) => e.startsWith("ast-grep が失敗しました（パック maintainable")), result.errors.join("\n"));
 });
 
 test("torus-allow：理由があれば例外、直前の行でも同じ行でもよい", () => {
@@ -228,7 +241,7 @@ test("paths を指定すると、そのファイルだけを検査する（存�
   assert.deepEqual(inj(one).map((f) => f.file), ["src/a.ts"]);
   assert.equal(one.filesScanned, 1);
   const none = check(paths, compiled, { paths: ["nothing.ts", "README.md"] });
-  assert.deepEqual(none, { findings: [], waived: [], invalidAllows: [], filesScanned: 0, errors: [], notes: [] });
+  assert.deepEqual(none, { findings: [], waived: [], invalidAllows: [], filesScanned: 0, errors: [], notes: [], packsScanned: [], packsFailed: [] });
   const dir = check(paths, compiled, { paths: ["src"] });
   assert.equal(inj(dir).length, 2);
 });

@@ -106,7 +106,7 @@ test("check --json：CheckResult をそのまま出す。パスの指定と、�
   const r = runCli(["check", "--json", "src/a.ts"], { cwd: root });
   assert.equal(r.status, 1);
   const result = JSON.parse(r.stdout);
-  assert.deepEqual(Object.keys(result).sort(), ["errors", "filesScanned", "findings", "invalidAllows", "notes", "waived"]);
+  assert.deepEqual(Object.keys(result).sort(), ["errors", "filesScanned", "findings", "invalidAllows", "notes", "packsFailed", "packsScanned", "waived"]);
   const files = result.findings.filter((f: any) => f.principle === "SEC-INJ-002").map((f: any) => f.file);
   assert.deepEqual(files, ["src/a.ts"]);
   assert.equal(result.findings[0].blocking, true);

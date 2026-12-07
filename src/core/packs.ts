@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
+import { isPlainName, PLAIN_NAME_HINT } from "./paths.ts";
 
 export type Level = "mandatory" | "default" | "advisory";
 export type Severity = "error" | "warning" | "info" | "hint";
@@ -57,6 +58,37 @@ export interface Pack {
 
 const LEVELS: readonly Level[] = ["mandatory", "default", "advisory"];
 
+/**
+ * ルール ID と言語は、コンパイルしたルールのファイル名とフォルダ名になる（resolve.ts）。
+ * ルール ID は英数字を「-」「_」「.」の1文字でつないだ形に限る。区切り文字や「..」を作れず、Tsx 用の複製に付ける
+ * 「__tsx」とも重ならない。大文字も使えるが、重複は大文字小文字を区別せずに確かめる（ruleIdKey）
+ */
+const RULE_ID = /^[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*$/;
+const RULE_LANGUAGE = /^[A-Za-z][A-Za-z0-9]*$/;
+const RENAME_HINT = "ID を変えたら、参照している原則の checks.static も直して torus lock を実行してください";
+
+/**
+ * ルール ID の重複を確かめるときの形。macOS や Windows のファイルシステムは大文字小文字を区別しないので、
+ * 大文字小文字だけが違う ID はキャッシュの同じファイルになり、片方のルールがもう片方を置き換えてしまう
+ */
+export function ruleIdKey(id: string): string {
+  return id.toLowerCase();
+}
+
+/**
+ * パックの中のファイルを読む前に、途中にシンボリックリンクがないことを確かめる。たどるとパックの外の
+ * ファイルを読み、YAML の読み込みエラーの文に、その中身（秘密情報など）が出てしまう
+ */
+function assertNoLink(dir: string, rel: string): void {
+  let current = dir;
+  for (const part of rel.split("/")) {
+    current = path.join(current, part);
+    const stat = fs.lstatSync(current, { throwIfNoEntry: false });
+    if (stat === undefined) return;
+    if (stat.isSymbolicLink()) throw new Error(`${current}: シンボリックリンクは読みません（パックの外のファイルを指せるため）`);
+  }
+}
+
 function readYaml(file: string): unknown {
   try {
     return YAML.parse(fs.readFileSync(file, "utf8"));
@@ -103,10 +135,25 @@ function loadPrinciple(file: string): Principle {
   };
 }
 
-function loadRules(rulesDir: string): RuleDoc[] {
+/** ルール ID と言語の形を確かめる */
+function assertRuleNames(file: string, id: unknown, language: unknown): void {
+  if (typeof id !== "string" || !RULE_ID.test(id)) {
+    throw new Error(`${file}: ルール ID ${String(id)} は使えません（英数字と、その間の - _ . だけにしてください。${RENAME_HINT}）`);
+  }
+  if (language === undefined) throw new Error(`${file}: ${id} に language がありません`);
+  if (typeof language !== "string" || !RULE_LANGUAGE.test(language)) {
+    throw new Error(`${file}: ${id} の language ${String(language)} は使えません（TypeScript・Python など、ast-grep の言語名を書いてください）`);
+  }
+}
+
+function loadRules(dir: string): RuleDoc[] {
+  assertNoLink(dir, "rules");
+  const rulesDir = path.join(dir, "rules");
   if (!fs.existsSync(rulesDir)) return [];
   const rules: RuleDoc[] = [];
+  const seen = new Map<string, string>();
   for (const f of fs.readdirSync(rulesDir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
+    assertNoLink(dir, `rules/${f}`);
     const file = path.join(rulesDir, f);
     for (const doc of YAML.parseAllDocuments(fs.readFileSync(file, "utf8"))) {
       if (doc.errors.length) throw new Error(`${file}: ${doc.errors[0].message}`);
@@ -114,6 +161,13 @@ function loadRules(rulesDir: string): RuleDoc[] {
       if (!config?.id) continue;
       const principle = config.metadata?.principle;
       if (typeof principle !== "string") throw new Error(`${file}: ${config.id} に metadata.principle がありません`);
+      assertRuleNames(file, config.id, config.language);
+      const other = seen.get(ruleIdKey(config.id));
+      if (other !== undefined) {
+        const caseNote = other === config.id ? "" : `（${other} と大文字小文字だけが違います）`;
+        throw new Error(`${file}: ルール ID ${config.id} がパックの中で重複しています${caseNote}`);
+      }
+      seen.set(ruleIdKey(config.id), config.id);
       rules.push({
         id: config.id,
         language: config.language,
@@ -130,17 +184,21 @@ function loadRules(rulesDir: string): RuleDoc[] {
 
 /** dir のパックを読む。原則ファイルの欠け・ID の食い違い・存在しないルールへの参照はエラーにする */
 export function loadPack(dir: string): Pack {
+  assertNoLink(dir, "pack.yaml");
   const meta = readYaml(path.join(dir, "pack.yaml")) as Record<string, any>;
   if (!meta?.id) throw new Error(`${dir}/pack.yaml: id がありません`);
   const order = asStringList(meta.principles);
   const principles = order.map((id) => {
+    // 原則 ID はファイル名になるので、principles/ の外を指せない名前だけを受け付ける
+    if (!isPlainName(id)) throw new Error(`${meta.id}: 原則 ID ${id} は使えません（${PLAIN_NAME_HINT}）`);
+    assertNoLink(dir, `principles/${id}.yaml`);
     const file = path.join(dir, "principles", `${id}.yaml`);
     if (!fs.existsSync(file)) throw new Error(`${meta.id}: 原則ファイル ${id}.yaml がありません`);
     const p = loadPrinciple(file);
     if (p.id !== id) throw new Error(`${file}: id が一致しません（${p.id}）`);
     return p;
   });
-  const rules = loadRules(path.join(dir, "rules"));
+  const rules = loadRules(dir);
   const ruleIds = new Set(rules.map((r) => r.id));
   for (const p of principles) {
     for (const r of p.checks.static ?? []) {

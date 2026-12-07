@@ -9,6 +9,7 @@ import { listPacks } from "./core/packs.ts";
 import {
   BUNDLED_PACKS_DIR,
   findProjectRoot,
+  isRealDir,
   languageOf,
   projectPaths,
   relativeToRoot,
@@ -564,7 +565,8 @@ function changedSince(root: string, ref: string): string[] {
 }
 
 function latestSessionFiles(paths: ProjectPaths): string[] {
-  if (!fs.existsSync(paths.sessionsDir)) return [];
+  // 記録の場所がフォルダでない（持ち込まれた・壊れた）なら、記録はないものとする
+  if (!isRealDir(paths.sessionsDir)) return [];
   const dirs = fs
     .readdirSync(paths.sessionsDir, { withFileTypes: true })
     .filter((e) => e.isDirectory())

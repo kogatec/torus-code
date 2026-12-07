@@ -142,7 +142,7 @@ test("renderCheckReport：一覧と集計、指摘なし、注意", () => {
   const text = renderCheckReport(result);
   assert.match(text, /^src\/a\.ts:2:\d+ error 必須 \[SEC-INJ-002\] /m);
   assert.match(text, /^必須の違反 1 ／ error 1 ／ warning \d+ ／ info \d+ ／ 例外 0 ／ 理由のない例外 0$/m);
-  const empty = { findings: [], waived: [], invalidAllows: [], filesScanned: 3 };
+  const empty = { findings: [], waived: [], invalidAllows: [], filesScanned: 3, packsScanned: [], packsFailed: [] };
   assert.equal(
     renderCheckReport({ ...empty, errors: [], notes: ["知らせること"] }),
     "指摘はありません（3 ファイル）\n注意：知らせること",

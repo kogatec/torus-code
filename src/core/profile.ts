@@ -1,6 +1,5 @@
-import fs from "node:fs";
 import YAML from "yaml";
-import { writeFileAtomic } from "./paths.ts";
+import { isPlainName, PLAIN_NAME_HINT, readFileNoLink, writeFileAtomic } from "./paths.ts";
 
 export type Phase = "production" | "prototype";
 export type ReviewMode = "auto" | "off" | "always";
@@ -37,15 +36,23 @@ function fail(msg: string): never {
   throw new Error(`profile.yaml: ${msg}`);
 }
 
+/** パック ID は .torus/packs/ の下のフォルダ名になるので、1つの名前に限る（../ で外のパックを読ませない） */
+function packId(id: string, key: string): string {
+  if (!isPlainName(id)) fail(`${key} のパック ${id} は使えません（${PLAIN_NAME_HINT}）`);
+  return id;
+}
+
+/** profile.yaml の中身を読み、型と値を確かめる（パック ID は .torus/packs の中のフォルダ名に限る） */
 export function parseProfile(text: string): Profile {
   const raw = (YAML.parse(text) ?? {}) as Record<string, any>;
   if (typeof raw.primary !== "string" || !raw.primary) fail("primary（主スタイル）がありません");
+  packId(raw.primary, "primary");
   const secondary = (Array.isArray(raw.secondary) ? raw.secondary : []).map((s: any) => {
-    if (typeof s === "string") return { pack: s, weight: 0.5 };
+    if (typeof s === "string") return { pack: packId(s, "secondary"), weight: 0.5 };
     if (!s || typeof s.pack !== "string") fail("secondary の各項目には pack が必要です");
     const weight = s.weight === undefined ? 0.5 : Number(s.weight);
     if (!(weight > 0 && weight < 1)) fail(`secondary ${s.pack} の weight は 0 より大きく 1 より小さい値にしてください`);
-    return { pack: s.pack, weight };
+    return { pack: packId(s.pack, "secondary"), weight };
   });
   const phase = raw.phase ?? "production";
   if (phase !== "production" && phase !== "prototype") fail(`phase は production か prototype です（${phase}）`);
@@ -70,8 +77,9 @@ export function parseProfile(text: string): Profile {
   };
 }
 
+/** profile.yaml を読む。シンボリックリンクなら、リンクの先（リポジトリの外のファイルかもしれない）を読まずに SymlinkError */
 export function readProfile(file: string): Profile {
-  return parseProfile(fs.readFileSync(file, "utf8"));
+  return parseProfile(readFileNoLink(file, ".torus/ の中に普通のファイルとして置いてください"));
 }
 
 const HEADER = `# Torus Code の設定（チームで共有するため、コミットしてください）

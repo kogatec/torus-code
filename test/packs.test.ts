@@ -5,8 +5,9 @@ import path from "node:path";
 import { test } from "node:test";
 import YAML from "yaml";
 import { astGrepBin } from "../src/core/checker.ts";
-import { listPacks } from "../src/core/packs.ts";
+import { copyPack, listPacks, loadPack } from "../src/core/packs.ts";
 import { BUNDLED_PACKS_DIR, LANGUAGE_BY_EXT } from "../src/core/paths.ts";
+import { tmpDir } from "./helpers.ts";
 
 const packs = listPacks(BUNDLED_PACKS_DIR);
 
@@ -100,6 +101,81 @@ test("静的検査を持つ必須の原則は、どの言語にもルールが�
         x.id,
       );
     }
+  }
+});
+
+/** 同梱パックを一時ディレクトリに複製する（中身を書き換えて、読み込みの失敗を確かめるため） */
+function copyOfPack(id: string): string {
+  const dir = path.join(tmpDir(), id);
+  copyPack(path.join(BUNDLED_PACKS_DIR, id), dir);
+  return dir;
+}
+
+test("1つのパックの中でルール ID が重複すると、読み込みエラーにする", () => {
+  const dir = copyOfPack("maintainable");
+  const rule = YAML.stringify({
+    id: "zz-duplicate",
+    language: "TypeScript",
+    message: "x",
+    metadata: { principle: "MNT-TEST-003" },
+    rule: { pattern: "NEVER_MATCHES()" },
+  });
+  fs.writeFileSync(path.join(dir, "rules", "ZZ-duplicate.yml"), `${rule}---\n${rule}`);
+  assert.throws(() => loadPack(dir), /ルール ID zz-duplicate がパックの中で重複しています/);
+});
+
+test("pack.yaml の principles に / や .. を含む ID があると、principles/ の外のファイルを読まない", () => {
+  const dir = copyOfPack("maintainable");
+  const meta = YAML.parse(fs.readFileSync(path.join(dir, "pack.yaml"), "utf8"));
+  meta.principles.push("../outside");
+  fs.writeFileSync(path.join(dir, "pack.yaml"), YAML.stringify(meta));
+  // principles/../outside.yaml はパックの直下。読めてしまうと、principles/ の外のファイルが原則として使われる
+  fs.writeFileSync(path.join(dir, "outside.yaml"), YAML.stringify({ id: "../outside", level: "advisory", checks: {} }));
+  assert.throws(() => loadPack(dir), /原則 ID \.\.\/outside は使えません/);
+});
+
+/** 複製したパックに、ルールのファイルを1つ足す（ドキュメントは --- でつなぐ） */
+function addRules(dir: string, docs: Record<string, unknown>[]): void {
+  const base = { language: "TypeScript", message: "x", metadata: { principle: "MNT-TEST-003" }, rule: { pattern: "NEVER_MATCHES()" } };
+  fs.writeFileSync(path.join(dir, "rules", "ZZ-added.yml"), docs.map((d) => YAML.stringify({ ...base, ...d })).join("---\n"));
+}
+
+test("ルール ID は英数字を - _ . でつないだ形なら使える（大文字も可。前の版で使えた ID を読めなくしない）", () => {
+  const dir = copyOfPack("maintainable");
+  addRules(dir, [{ id: "my_rule" }, { id: "noConsole" }, { id: "my.rule" }]);
+  const ids = loadPack(dir).rules.map((r) => r.id);
+  for (const id of ["my_rule", "noConsole", "my.rule"]) assert.ok(ids.includes(id), id);
+});
+
+test("大文字小文字だけが違うルール ID は、パックの中で重複とみなす（キャッシュで同じファイルになるため）", () => {
+  const dir = copyOfPack("maintainable");
+  addRules(dir, [{ id: "Zz-Case" }, { id: "zz-case" }]);
+  assert.throws(() => loadPack(dir), /ルール ID zz-case がパックの中で重複しています（Zz-Case と大文字小文字だけが違います）/);
+});
+
+test("language がないルールは、ないと分かるエラーにする", () => {
+  const dir = copyOfPack("maintainable");
+  addRules(dir, [{ id: "zz-no-language", language: undefined }]);
+  assert.throws(() => loadPack(dir), /zz-no-language に language がありません/);
+});
+
+test("パックのファイルやフォルダがシンボリックリンクなら読まず、リンク先の中身をエラー文に出さない", () => {
+  const outsideFile = path.join(tmpDir(), "credentials");
+  fs.writeFileSync(outsideFile, "[default]\naws_secret_access_key = FAKE_SECRET_FOR_TEST\n");
+  const linkedFile = copyOfPack("maintainable");
+  fs.symlinkSync(outsideFile, path.join(linkedFile, "rules", "ZZ-link.yml"));
+  const linkedDir = copyOfPack("maintainable");
+  fs.rmSync(path.join(linkedDir, "rules"), { recursive: true });
+  fs.symlinkSync(path.dirname(outsideFile), path.join(linkedDir, "rules"));
+  for (const dir of [linkedFile, linkedDir]) {
+    let message = "";
+    try {
+      loadPack(dir);
+    } catch (err) {
+      message = (err as Error).message;
+    }
+    assert.match(message, /シンボリックリンクは読みません/);
+    assert.doesNotMatch(message, /FAKE_SECRET_FOR_TEST/);
   }
 });
 

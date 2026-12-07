@@ -4,24 +4,24 @@ import path from "node:path";
 import { test } from "node:test";
 import { readLedger } from "../src/core/ledger.ts";
 import { parseProfile, writeProfile } from "../src/core/profile.ts";
-import { breakCompiledRule, CLEAN_CODE, git, runCli, runHookProc, setupProject, SQL_VIOLATION, tmpDir, write, type RunResult } from "./helpers.ts";
+import {
+  breakCompiledRule,
+  CLEAN_CODE,
+  git,
+  hookHome,
+  isBlock,
+  runCli,
+  runHookProc,
+  setupProject,
+  SQL_VIOLATION,
+  tmpDir,
+  write,
+  writeWithHooks as writeFile,
+  type RunResult,
+} from "./helpers.ts";
 
 function json(r: RunResult): any {
   return r.stdout.trim() ? JSON.parse(r.stdout) : null;
-}
-
-/** Claude Code と同じ順序（pre → 書き込み → post）で Write を再現する */
-function writeFile(root: string, session: string, rel: string, content: string): { pre: RunResult; post: RunResult } {
-  const file = path.join(root, rel);
-  const input = { session_id: session, cwd: root, tool_name: "Write", tool_input: { file_path: file, content } };
-  const pre = runHookProc("pre-tool-use", { ...input, hook_event_name: "PreToolUse" }, root);
-  write(root, rel, content);
-  const post = runHookProc("post-tool-use", { ...input, hook_event_name: "PostToolUse" }, root);
-  return { pre, post };
-}
-
-function isBlock(r: RunResult): boolean {
-  return json(r)?.decision === "block";
 }
 
 test("session-start：L0 を additionalContext で返す", () => {
@@ -459,7 +459,7 @@ test("終了時の検査：検査そのものが失敗したときは止めな�
   git(root, "commit", "-q", "-m", "first");
   runHookProc("user-prompt-submit", { session_id: "o3", cwd: root, prompt: "こんにちは" }, root);
   write(root, "src/via_bash.ts", SQL_VIOLATION);
-  breakCompiledRule(paths);
+  breakCompiledRule(paths, { home: hookHome(root) });
   assert.equal(runHookProc("stop", { session_id: "o3", cwd: root }, root).stdout, "");
   const log = fs.readFileSync(path.join(root, ".torus", "cache", "hook-errors.log"), "utf8");
   assert.ok(log.includes("\tstop\t") && log.includes("ast-grep が失敗しました"), log);

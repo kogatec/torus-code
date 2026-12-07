@@ -1,30 +1,23 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import YAML from "yaml";
-import { hashPackDir, loadPack, type Pack, type Principle, type Severity } from "./packs.ts";
+import { writeAstGrepConfig, type AstGrepRun, type BrokenRule } from "./astgrep.ts";
+import { digestFolder, keyedName, loadCacheKey, readSignedFile, writeSignedFile } from "./cache.ts";
+import { hashPackDir, loadPack, ruleIdKey, type Pack, type Principle, type Severity } from "./packs.ts";
 import { readProfile, type Profile } from "./profile.ts";
-import { writeFileAtomic, type Language, type ProjectPaths } from "./paths.ts";
-
-/** コンパイル結果の形やルールの書き出し方を変えたら上げる（古いキャッシュを捨てるため） */
-const COMPILER_VERSION = "4";
-
-/** ファイルの言語ごとに当てるルールの言語（TypeScript のルールは Tsx 用にも複製し、.tsx と JavaScript が使う） */
-const RULE_LANGUAGES: Record<Language, string[]> = {
-  typescript: ["TypeScript", "Tsx"],
-  javascript: ["Tsx"],
-  python: ["Python"],
-  rust: ["Rust"],
-  go: ["Go"],
-  java: ["Java"],
-};
+import { astGrepIdentity, ensureOwnDir, type ProjectPaths } from "./paths.ts";
 
 /**
- * JavaScript（JSX を含む）は Tsx として読み、TypeScript のルールを当てる。Tsx の構文解析は JavaScript の構文を
- * すべて読めるので、JavaScript 用のルールを別に持たずに済む。パックが javascript を宣言しているときだけ有効にする
- * （プロジェクトに複製した古い版のパックでは、プラグインを更新しても .js を検査しない）
+ * コンパイル結果の形やルールの書き出し方を変えたら上げる（古いキャッシュを捨てるため）。
+ * パックの確かめを足したときも上げる（キャッシュがあると compile を通らないので、古いキャッシュは新しい確かめを受けていない）。
+ * 7：ast-grep の設定のフォルダの中身のハッシュと、読めずに外したルールを持つ
  */
-const JAVASCRIPT_GLOBS = ["*.js", "*.mjs", "*.cjs", "*.jsx"];
+const COMPILER_VERSION = "7";
+/** inputsHash の長さ（16 進の桁数） */
+const INPUTS_HASH_LENGTH = 16;
+/** 外したルールの知らせに並べる ID の数（多いときは残りを数で示す） */
+const LISTED_RULE_IDS = 5;
 
 export interface ActivePrinciple extends Principle {
   pack: string;
@@ -36,6 +29,8 @@ export interface ActivePrinciple extends Principle {
 
 export interface ActiveRule {
   id: string;
+  /** そのルールを持つパック（ast-grep はパックごとに別に動かす） */
+  pack: string;
   principle: string;
   language: string;
   severity: Severity;
@@ -71,13 +66,21 @@ export interface Compiled {
   principles: ActivePrinciple[];
   skipped: { id: string; reason: string }[];
   axes: AxisResolution[];
+  /** 有効なルール。ast-grep が読めないルールは外す（brokenRules） */
   rules: ActiveRule[];
-  /** すべてのルールを当てる ast-grep の設定（ディレクトリや複数の言語をまとめて検査するとき） */
-  sgconfig: string;
-  /** ファイルの言語ごとの設定。その言語のルールだけを読み込むので速い。ルールのない言語は含まない */
-  sgconfigs: Partial<Record<Language, string>>;
+  /** パックごとの ast-grep の設定（有効なルールのあるパックだけ） */
+  astGrep: AstGrepRun[];
+  /** ast-grep の設定を書き出したフォルダ（<cacheDir>/sg-<…>）。astGrep の設定は、すべてこの中にある */
+  astGrepDir: string;
+  /** astGrepDir/packs の中身のハッシュ。使う前に照合し、書き換えられていれば作り直す */
+  astGrepDigest: string;
+  /** ast-grep が読めずに外したルール（warnings で知らせ、その言語を検査するときは check が errors で知らせる） */
+  brokenRules: BrokenRule[];
   warnings: string[];
 }
+
+/** 有効にする原則の候補（並べ替える前の、パックと並び順） */
+type Candidate = { p: Principle; pack: Pack; weight: number; packIdx: number; idx: number };
 
 const LEVEL_RANK = { mandatory: 0, default: 1, advisory: 2 } as const;
 
@@ -90,25 +93,54 @@ function vendoredPackDirs(paths: ProjectPaths): string[] {
     .sort();
 }
 
+/**
+ * キャッシュの入力のハッシュ：版・設定・複製したパックの中身と、使う ast-grep（入れ替えたら、読めないルールを確かめ直す）
+ */
 export function inputsHash(paths: ProjectPaths): string {
-  const h = crypto.createHash("sha256").update(COMPILER_VERSION).update("\0");
-  h.update(fs.existsSync(paths.profile) ? fs.readFileSync(paths.profile) : "").update("\0");
-  for (const dir of vendoredPackDirs(paths)) h.update(path.basename(dir)).update(hashPackDir(dir));
-  return h.digest("hex").slice(0, 16);
+  const hash = crypto.createHash("sha256").update(COMPILER_VERSION).update("\0").update(astGrepIdentity()).update("\0");
+  hash.update(fs.existsSync(paths.profile) ? fs.readFileSync(paths.profile) : "").update("\0");
+  for (const dir of vendoredPackDirs(paths)) hash.update(path.basename(dir)).update(hashPackDir(dir));
+  return hash.digest("hex").slice(0, INPUTS_HASH_LENGTH);
 }
 
 function loadSelectedPacks(paths: ProjectPaths, profile: Profile): { pack: Pack; weight: number }[] {
   const selected = [{ pack: profile.primary, weight: 1 }, ...profile.secondary];
   const seen = new Set<string>();
-  return selected.map(({ pack: id, weight }) => {
+  const loaded = selected.map(({ pack: id, weight }) => {
     if (seen.has(id)) throw new Error(`パック ${id} が重複して選ばれています`);
     seen.add(id);
     const dir = path.join(paths.packsDir, id);
     if (!fs.existsSync(path.join(dir, "pack.yaml"))) {
       throw new Error(`パック ${id} がプロジェクトにありません。torus style set で選び直してください`);
     }
-    return { pack: loadPack(dir), weight };
+    // リンクの先は、パックのハッシュ（inputsHash）にも lock.json の照合にも入らない
+    if (fs.lstatSync(dir).isSymbolicLink()) throw new Error(`パック ${id} のフォルダがシンボリックリンクです（.torus/packs の中に複製してください）`);
+    const pack = loadPack(dir);
+    // lock.json は pack.yaml の id で記録するので、フォルダ名と違うと、読んだのとは別のフォルダを照合してしまう
+    if (pack.id !== id) throw new Error(`パック ${id} の pack.yaml の id が ${pack.id} です（フォルダ名と同じにしてください）`);
+    return { pack, weight };
   });
+  assertUniqueRuleIds(loaded.map((s) => s.pack));
+  return loaded;
+}
+
+/**
+ * ルール ID はパックをまたいで重ならないようにする。ast-grep の設定はルール ID ごとに1つなので、重なると
+ * 後に読んだパックのルールが前のパックのルールを置き換える（副スタイルが中核の必須ルールを無効にできてしまう）。
+ * 大文字小文字だけの違いも重なりとみなす（ruleIdKey）
+ */
+function assertUniqueRuleIds(packs: Pack[]): void {
+  const owner = new Map<string, { pack: string; id: string }>();
+  for (const pack of packs) {
+    for (const rule of pack.rules) {
+      const other = owner.get(ruleIdKey(rule.id));
+      if (other !== undefined) {
+        const caseNote = other.id === rule.id ? "" : `（${other.id} と大文字小文字だけが違います）`;
+        throw new Error(`ルール ${rule.id} が ${other.pack} と ${pack.id} の両方にあります${caseNote}`);
+      }
+      owner.set(ruleIdKey(rule.id), { pack: pack.id, id: rule.id });
+    }
+  }
 }
 
 function resolveAxes(principles: ActivePrinciple[]): AxisResolution[] {
@@ -135,59 +167,27 @@ function resolveAxes(principles: ActivePrinciple[]): AxisResolution[] {
   return out.sort((a, b) => a.axis.localeCompare(b.axis));
 }
 
-type AstGrepConfigs = Pick<Compiled, "sgconfig" | "sgconfigs">;
-
-/**
- * ast-grep のルールと設定を書き出す。ルールは言語ごとのディレクトリに分け、全体の設定のほかに、
- * ファイルの言語ごとの設定も作る。TypeScript のルールは Tsx 用にも複製する（.tsx と JavaScript が使う）
- */
-function writeAstGrepConfig(paths: ProjectPaths, hash: string, packs: Pack[], rules: ActiveRule[]): AstGrepConfigs {
-  const dir = path.join(paths.cacheDir, `sg-${hash}`);
-  const javascript = packs.some((p) => p.languages.includes("javascript"));
-  const present = new Set(rules.flatMap((r) => (r.language === "TypeScript" ? ["TypeScript", "Tsx"] : [r.language])));
-  const ruleDirsFor = (lang: Language) => RULE_LANGUAGES[lang].filter((l) => present.has(l)).map((l) => `rules/${l}`);
-  const fileLanguages = (Object.keys(RULE_LANGUAGES) as Language[]).filter(
-    (lang) => ruleDirsFor(lang).length > 0 && (lang !== "javascript" || javascript),
-  );
-  const result: AstGrepConfigs = {
-    sgconfig: path.join(dir, "sgconfig.yml"),
-    sgconfigs: Object.fromEntries(fileLanguages.map((lang) => [lang, path.join(dir, `sgconfig-${lang}.yml`)])),
-  };
-  if (fs.existsSync(result.sgconfig)) return result;
-  const tmp = `${dir}.${process.pid}.tmp`;
-  fs.rmSync(tmp, { recursive: true, force: true });
-  fs.mkdirSync(path.join(tmp, "rules"), { recursive: true });
-  const configs = new Map(packs.flatMap((p) => p.rules.map((r) => [r.id, r.config] as const)));
-  const writeRule = (language: string, id: string, config: Record<string, unknown>) => {
-    fs.mkdirSync(path.join(tmp, "rules", language), { recursive: true });
-    fs.writeFileSync(path.join(tmp, "rules", language, `${id}.yml`), YAML.stringify(config));
-  };
-  for (const rule of rules) {
-    const config = { ...configs.get(rule.id), severity: rule.severity };
-    writeRule(rule.language, rule.id, config);
-    if (rule.language === "TypeScript") {
-      writeRule("Tsx", `${rule.id}__tsx`, { ...config, id: `${rule.id}__tsx`, language: "Tsx" });
+/** 有効な原則が参照する静的ルール（prototype では info のルールを外す） */
+function activeRules(candidates: Candidate[], phase: Profile["phase"]): ActiveRule[] {
+  const rules: ActiveRule[] = [];
+  for (const c of candidates) {
+    for (const ruleId of c.p.checks.static ?? []) {
+      const doc = c.pack.rules.find((x) => x.id === ruleId)!;
+      if (phase === "prototype" && doc.severity === "info") continue;
+      rules.push({
+        id: doc.id,
+        pack: c.pack.id,
+        principle: c.p.id,
+        language: doc.language,
+        severity: doc.severity,
+        message: doc.message,
+        note: doc.note,
+        blocking: c.p.level === "mandatory" && doc.severity === "error",
+        excludePaths: c.pack.exclude_paths,
+      });
     }
   }
-  const languageGlobs = javascript ? { languageGlobs: { tsx: JAVASCRIPT_GLOBS } } : {};
-  fs.writeFileSync(path.join(tmp, "sgconfig.yml"), YAML.stringify({ ruleDirs: ["rules"], ...languageGlobs }));
-  for (const lang of fileLanguages) {
-    const config = { ruleDirs: ruleDirsFor(lang), ...(lang === "javascript" ? languageGlobs : {}) };
-    fs.writeFileSync(path.join(tmp, `sgconfig-${lang}.yml`), YAML.stringify(config));
-  }
-  try {
-    fs.renameSync(tmp, dir);
-  } catch {
-    // 別のプロセスが同時に書き終えた場合は、そちらを使う
-    fs.rmSync(tmp, { recursive: true, force: true });
-  }
-  // 古い版の書き出しを片付ける
-  for (const e of fs.readdirSync(paths.cacheDir)) {
-    if (e.startsWith("sg-") && e !== `sg-${hash}` && !e.endsWith(".tmp")) {
-      fs.rmSync(path.join(paths.cacheDir, e), { recursive: true, force: true });
-    }
-  }
-  return result;
+  return rules;
 }
 
 /**
@@ -209,6 +209,20 @@ function pathOverridesWithoutMandatory(
   return kept;
 }
 
+/** 外したルールの知らせ（パックと理由ごとにまとめる） */
+function brokenRuleWarnings(broken: BrokenRule[]): string[] {
+  const groups = new Map<string, { pack: string; reason: string; ids: string[] }>();
+  for (const b of broken) {
+    const group = groups.get(`${b.pack}\0${b.reason}`) ?? { pack: b.pack, reason: b.reason, ids: [] };
+    group.ids.push(b.id);
+    groups.set(`${b.pack}\0${b.reason}`, group);
+  }
+  return [...groups.values()].map(({ pack, reason, ids }) => {
+    const rest = ids.length > LISTED_RULE_IDS ? ` ほか ${ids.length - LISTED_RULE_IDS} 本` : "";
+    return `パック ${pack} のルール ${ids.slice(0, LISTED_RULE_IDS).join("、")}${rest} を外しました（${reason}）。パックのルールを直してください`;
+  });
+}
+
 /** 設定と複製したパックから、有効な原則・ルール・ast-grep の設定をまとめ、キャッシュに書く */
 export function compile(paths: ProjectPaths): Compiled {
   const profile = readProfile(paths.profile);
@@ -217,7 +231,7 @@ export function compile(paths: ProjectPaths): Compiled {
   const skipped: { id: string; reason: string }[] = [];
   const disabled = new Set(profile.overrides.disable);
   const seen = new Map<string, string>();
-  const candidates: { p: Principle; pack: Pack; weight: number; packIdx: number; idx: number }[] = [];
+  const candidates: Candidate[] = [];
 
   selected.forEach(({ pack, weight }, packIdx) => {
     pack.principles.forEach((p, idx) => {
@@ -262,26 +276,18 @@ export function compile(paths: ProjectPaths): Compiled {
     rank,
   }));
 
-  const rules: ActiveRule[] = [];
-  for (const c of candidates) {
-    for (const ruleId of c.p.checks.static ?? []) {
-      const r = c.pack.rules.find((x) => x.id === ruleId)!;
-      if (profile.phase === "prototype" && r.severity === "info") continue;
-      rules.push({
-        id: r.id,
-        principle: c.p.id,
-        language: r.language,
-        severity: r.severity,
-        message: r.message,
-        note: r.note,
-        blocking: c.p.level === "mandatory" && r.severity === "error",
-        excludePaths: c.pack.exclude_paths,
-      });
-    }
-  }
-
+  const rules = activeRules(candidates, profile.phase);
   const hash = inputsHash(paths);
-  fs.mkdirSync(paths.cacheDir, { recursive: true });
+  const key = loadCacheKey(os.homedir());
+  if (key === null) {
+    warnings.push("キャッシュの鍵（~/.torus-code/cache-key）を置けないため、キャッシュを使わずに毎回作り直しています（検査が遅くなります）。ホームのフォルダに書き込めるか確かめてください");
+  }
+  // キャッシュのフォルダがファイルやリンクに替わっていても（持ち込まれた・壊れた）、作り直して書けるようにする
+  ensureOwnDir(paths.torusDir, "cache");
+  const setup = writeAstGrepConfig(paths.cacheDir, { tag: keyedName(hash, key), key }, selected.map((s) => s.pack), rules);
+  // ast-grep が読めないルールは、そのルールだけを外す（同じパックのほかのルールも、ほかのパックの検査も続ける）
+  warnings.push(...brokenRuleWarnings(setup.brokenRules));
+  const broken = new Set(setup.brokenRules.map((b) => `${b.pack}/${b.id}`));
   const compiled: Compiled = {
     compilerVersion: COMPILER_VERSION,
     inputsHash: hash,
@@ -298,28 +304,39 @@ export function compile(paths: ProjectPaths): Compiled {
     principles,
     skipped,
     axes: resolveAxes(principles),
-    rules,
-    ...writeAstGrepConfig(paths, hash, selected.map((s) => s.pack), rules),
+    rules: rules.filter((r) => !broken.has(`${r.pack}/${r.id}`)),
+    astGrep: setup.runs,
+    astGrepDir: setup.dir,
+    astGrepDigest: setup.digest,
+    brokenRules: setup.brokenRules,
     warnings,
   };
-  writeFileAtomic(path.join(paths.cacheDir, "compiled.json"), JSON.stringify(compiled, null, 2));
+  writeSignedFile(path.join(paths.cacheDir, "compiled.json"), JSON.stringify(compiled, null, 2), key);
   return compiled;
 }
 
-/** キャッシュが最新ならそれを使い、設定やパックが変わっていれば作り直す */
+/**
+ * キャッシュが最新ならそれを使い、設定やパックが変わっていれば作り直す。キャッシュは手元の鍵の印が合うときだけ使う
+ * （PR などで持ち込まれた・書き換えられた compiled.json は、compile の確かめを通らずに使われてしまうため）
+ */
 export function loadCompiled(paths: ProjectPaths): Compiled {
-  const file = path.join(paths.cacheDir, "compiled.json");
+  const key = loadCacheKey(os.homedir());
+  const text = key === null ? null : readSignedFile(path.join(paths.cacheDir, "compiled.json"), key);
+  return (text === null ? null : currentCache(text, paths)) ?? compile(paths);
+}
+
+/**
+ * 印の合ったキャッシュを、使えるなら返す。今の版・今の設定とパックから作ったもので、ast-grep の設定のフォルダが今の
+ * キャッシュの中にあり（プロジェクトを移すと、古い場所を指したままになる）、その中身が書き出したときのまま
+ * （ハッシュが合う）のとき。形が違う（別の版が書いた）・フォルダを読めないなど、確かめられないときは null（作り直す）
+ */
+function currentCache(text: string, paths: ProjectPaths): Compiled | null {
   try {
-    const cached = JSON.parse(fs.readFileSync(file, "utf8")) as Compiled;
-    if (
-      cached.compilerVersion === COMPILER_VERSION &&
-      cached.inputsHash === inputsHash(paths) &&
-      fs.existsSync(cached.sgconfig)
-    ) {
-      return cached;
-    }
+    const cached = JSON.parse(text) as Compiled;
+    if (cached.compilerVersion !== COMPILER_VERSION || cached.inputsHash !== inputsHash(paths)) return null;
+    if (fs.realpathSync(path.dirname(cached.astGrepDir)) !== fs.realpathSync(paths.cacheDir)) return null;
+    return digestFolder(path.join(cached.astGrepDir, "packs")) === cached.astGrepDigest ? cached : null;
   } catch {
-    // キャッシュがない・壊れている場合は作り直す
+    return null;
   }
-  return compile(paths);
 }

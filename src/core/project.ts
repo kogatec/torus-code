@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { BUNDLED_PACKS_DIR, writeFileAtomic, type ProjectPaths } from "./paths.ts";
+import { BUNDLED_PACKS_DIR, isPlainName, PLAIN_NAME_HINT, readFileNoLink, SymlinkError, writeFileAtomic, type ProjectPaths } from "./paths.ts";
 import { copyPack, diffPacks, hashPackDir, listPacks, loadPack, type PackDiff } from "./packs.ts";
 import { defaultProfile, readProfile, writeProfile, type Phase, type Profile, type ReviewMode } from "./profile.ts";
 import { compile, type Compiled } from "./resolve.ts";
@@ -98,6 +98,9 @@ export function setStyle(paths: ProjectPaths, change: Partial<StyleChoice>): Com
   if (change.review) profile.review = change.review;
   profile.secondary = normalizeSecondary(profile.primary, profile.secondary);
   const ids = selectedIds(profile);
+  // 書いてから compile で失敗すると、読めない profile.yaml が残るので、書く前に確かめる
+  const invalid = ids.find((id) => !isPlainName(id));
+  if (invalid !== undefined) throw new Error(`パック ${invalid} は使えません（${PLAIN_NAME_HINT}）`);
   assertBundled(ids.filter((id) => !fs.existsSync(path.join(paths.packsDir, id, "pack.yaml"))));
   vendorPacks(paths, ids);
   writeProfile(paths.profile, profile);
@@ -117,13 +120,19 @@ export function checkLock(paths: ProjectPaths): LockStatus {
   if (!fs.existsSync(paths.lock)) return { ok: false, problems: ["lock.json がありません（torus init をやり直してください）"] };
   let lock: { packs: Record<string, { version: string; hash: string }> };
   try {
-    lock = JSON.parse(fs.readFileSync(paths.lock, "utf8"));
+    // リンクの先（リポジトリの外のファイルかもしれない）は読まない。中身が問題の文に出てしまうため
+    lock = JSON.parse(readFileNoLink(paths.lock, "torus lock で記録し直してください"));
     if (typeof lock?.packs !== "object" || lock.packs === null) throw new Error("packs がありません");
   } catch (err) {
+    if (err instanceof SymlinkError) return { ok: false, problems: [err.message] };
     // 壊れていても、ほかの表示（session-start の L0 や status）は止めない
     return { ok: false, problems: [`lock.json を読めません（${(err as Error).message}）。torus lock で記録し直してください`] };
   }
   for (const [id, info] of Object.entries(lock.packs)) {
+    if (!isPlainName(id)) {
+      problems.push(`${id}: パック ID として使えない名前です（torus lock で記録し直してください）`);
+      continue;
+    }
     const dir = path.join(paths.packsDir, id);
     if (!fs.existsSync(dir)) problems.push(`${id}: パックがありません`);
     else if (hashPackDir(dir) !== info.hash) problems.push(`${id}: lock.json の記録から中身が変わっています（手で編集した場合は torus lock で記録し直してください）`);

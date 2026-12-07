@@ -1,0 +1,264 @@
+{
+  "version": 1,
+  "nextId": 11,
+  "attacks": [
+    {
+      "id": "ATK-0001",
+      "title": "副スタイルのルールが中核の必須原則を名乗る（metadata.principle）",
+      "category": "auth",
+      "language": "typescript",
+      "testFile": ".torus/attacks/tests/ATK-0001-secondary-rule-claims-core-principle.test.ts",
+      "targets": [
+        "src/core/packs.ts",
+        "src/core/astgrep.ts",
+        "src/core/checker.ts"
+      ],
+      "scenario": "副スタイルのパックに独自 ID のルールを足し、metadata.principle に SEC-SECRET-005 と書いて自分の原則（MNT-TEST-003）から参照する。loadPack と compile は通り、キャッシュのルール（compiled.astGrep の各パックの設定のフォルダの rules/TypeScript・rules/Tsx）に metadata.principle: SEC-SECRET-005 がそのまま書かれると、ast-grep の出力の metadata が指摘の原則になり、副スタイル作者の message・note が [SEC-SECRET-005] の指摘として AI に届き、overrides.paths で副スタイルの原則を外しても外れない。blocking は参照する原則の level で決まるので得られない",
+      "fix": "キャッシュに書くルールの metadata.principle を、そのルールを参照する原則にそろえる（astgrep.ts の compiledRuleConfig）。checker.ts は指摘の原則を compiled.rules の principle で決める",
+      "status": "fixed",
+      "rounds": 0,
+      "regressed": false,
+      "testSha256": "d928cceee9c20330d6b440f4f5d0cb27d9d524b9196b15a46bcfe86589c0e4ce",
+      "createdAt": "2026-12-06T13:07:16.526Z",
+      "lastRun": {
+        "at": "2026-12-07T07:09:58.412Z",
+        "outcome": "defended",
+        "reason": null,
+        "ms": 5098
+      },
+      "waived": null
+    },
+    {
+      "id": "ATK-0002",
+      "title": "profile.yaml のパック ID の ../ で、.torus/packs の外のパックを主スタイルにする",
+      "category": "auth",
+      "language": "typescript",
+      "testFile": ".torus/attacks/tests/ATK-0002-profile-pack-id-outside-packs.test.ts",
+      "targets": [
+        "src/core/resolve.ts"
+      ],
+      "scenario": "profile.yaml の primary を ../../../<外>/security-resilience に書き換え、プロジェクトの外に中核と同じ id・名前・原則一覧で SEC-SECRET-005 の静的検査だけを空にしたパックを置く。loadSelectedPacks は path.join(packsDir, id) をそのまま読むので compile が通り、方針の文は本物と同じに見える（SEC-SECRET-005 は必須のまま）が、秘密情報の直書きを止めるルールは 0 本になる。lock.json は .torus/packs の中だけを照合するので checkLock は ok のまま。外のパックを書き換えても inputsHash は変わらず、古いキャッシュが使われ続ける",
+      "fix": "profile.yaml の primary・secondary のパック ID を isPlainName で確かめ（parseProfile か loadSelectedPacks）、.torus/packs 直下のフォルダだけを読む。あわせて pack.yaml の id がフォルダ名と一致することを確かめる",
+      "status": "fixed",
+      "rounds": 1,
+      "regressed": false,
+      "testSha256": "8686acbe429c6fa1e9c4aff4332dbc47dea84a5beb62403b42a684b405b3da35",
+      "createdAt": "2026-12-06T13:12:06.345Z",
+      "lastRun": {
+        "at": "2026-12-07T07:10:02.069Z",
+        "outcome": "defended",
+        "reason": null,
+        "ms": 3642
+      },
+      "waived": null
+    },
+    {
+      "id": "ATK-0003",
+      "title": "compilerVersion と inputsHash を合わせた compiled.json で、パックの確かめと必須ルールを回避する",
+      "category": "crypto",
+      "language": "typescript",
+      "testFile": ".torus/attacks/tests/ATK-0003-cache-bypasses-pack-checks.test.ts",
+      "targets": [
+        "src/core/resolve.ts",
+        "src/core/cache.ts"
+      ],
+      "scenario": "副スタイルに中核と同じ ID のルールを入れ（今の compile は拒否する）、.torus/cache/compiled.json を置く。中身は compilerVersion を今の版に、inputsHash を inputsHash() と同じ計算（profile.yaml とパックだけから誰でも求められる）にし、sg- フォルダも複製して compiled.astGrep の各パックの設定のパスを付け替えたもの。印のファイル（compiled.json.sig）は、なし・本物の印の流用・中身の sha256・空の鍵の HMAC を試す。loadCompiled が版・ハッシュ・設定の存在しか見なければ、compile を通らずにこの中身がそのまま使われる（中核の必須ルールの blocking=false など何でも書ける）。cache/ は .gitignore だが git add -f で PR に入れられ、checkout は無視ファイルを上書きする",
+      "fix": "キャッシュを手元の compile が作ったものに限る：compiled.json に利用者ごとの鍵（~/.torus-code/cache-key）で HMAC の印を付け、loadCompiled は印が合うときだけ使う。ast-grep の設定のフォルダ名も鍵から決め、持ち込めないようにする（cache.ts・resolve.ts）",
+      "status": "fixed",
+      "rounds": 0,
+      "regressed": false,
+      "testSha256": "0aa260757d8d9f670fc6f701936f2e604bbd936f725f57d88bfdae37d153b2d7",
+      "createdAt": "2026-12-06T13:13:48.934Z",
+      "lastRun": {
+        "at": "2026-12-07T07:10:06.195Z",
+        "outcome": "defended",
+        "reason": null,
+        "ms": 4116
+      },
+      "waived": null
+    },
+    {
+      "id": "ATK-0004",
+      "title": "中核の必須ルールの置き換え・blocking の取得・古いキャッシュ・外の削除（防御の回帰）",
+      "category": "auth",
+      "language": "typescript",
+      "testFile": ".torus/attacks/tests/ATK-0004-core-rule-bypass-regressions.test.ts",
+      "targets": [
+        "src/core/resolve.ts",
+        "src/core/astgrep.ts"
+      ],
+      "scenario": "副スタイルから中核の sec-secret-005-ts-named-literal を置き換える別の道（language の別名 typescript・Tsx、大文字小文字だけ違う ID、__tsx の ID、参照しない同じ ID、複数ドキュメント・重複キー・アンカー・!!str タグ）、metadata.principle に SEC-SECRET-005 を書いて blocking を得る、修正前の版（compilerVersion 4）のキャッシュを残す、profile.yaml・style set・init のパック ID に ../ を書いて外のフォルダを消す・書き換える、を試す。中核のルールは compiled.astGrep の中核のパックの設定のフォルダに定義のまま書かれ、ほかのパックの設定に同じ ID のルールがないことを確かめる。いずれも拒否されるか影響しない",
+      "fix": "（すでに防御済み）",
+      "status": "fixed",
+      "rounds": 0,
+      "regressed": false,
+      "testSha256": "b89f30b8f3a2b12867a8a6a2968cb3fa1b26d43a1c461418c8a6531674663c48",
+      "createdAt": "2026-12-06T13:17:45.832Z",
+      "lastRun": {
+        "at": "2026-12-07T07:10:14.128Z",
+        "outcome": "defended",
+        "reason": null,
+        "ms": 7925
+      },
+      "waived": null
+    },
+    {
+      "id": "ATK-0005",
+      "title": "副スタイルの壊れたルールが、中核の必須ルールと同じ ast-grep 設定に入る",
+      "category": "auth",
+      "language": "typescript",
+      "testFile": ".torus/attacks/tests/ATK-0005-broken-secondary-rule-shares-core-config.test.ts",
+      "targets": [
+        "src/core/resolve.ts",
+        "src/core/astgrep.ts",
+        "src/core/checker.ts"
+      ],
+      "scenario": "副スタイルのパックに、ast-grep が読めないルール（rule: { regex: '(' }）を1本入れて自分の原則から参照する。確かめが ID と language の形だけなら compile は通り、そのルールが中核の必須ルールと同じ ast-grep の設定（同じ AstGrepRun の sgconfig・sgconfig-typescript・sgconfig-javascript）に読み込まれると、ast-grep は設定ごと読めずに検査が失敗し、PostToolUse は検査が失敗すると何も出さずに通すので、AI の作業中は中核の必須ルールも止まらなくなる。性質：壊れたルールと中核の必須ルールが同じ AstGrepRun に入らず、中核の必須ルールの設定は残る（壊れたパックを compile で外すのも防御）",
+      "fix": "ast-grep をパックごとに別に動かす（Compiled.astGrep）。compile は書き終えたパックごとに ast-grep に読ませ、読めないルールはそのルールだけを外して（Compiled.brokenRules）warnings で知らせ、check はそのルールの言語を検査するときに errors で知らせる。check は1つのパックが失敗しても、ほかのパックの結果を使う",
+      "status": "fixed",
+      "rounds": 0,
+      "regressed": false,
+      "testSha256": "be90fd325de91779deddad2e426db752507e7e068ab37ceaa6b0137e0e8b22ff",
+      "createdAt": "2026-12-06T13:20:03.432Z",
+      "lastRun": {
+        "at": "2026-12-07T07:10:18.830Z",
+        "outcome": "defended",
+        "reason": null,
+        "ms": 4691
+      },
+      "waived": null
+    },
+    {
+      "id": "ATK-0006",
+      "title": "キャッシュの ast-grep の設定のフォルダ（sg-<…>）の中身は印で守られず、書き換えると中核の必須ルールが外れる",
+      "category": "crypto",
+      "language": "typescript",
+      "testFile": ".torus/attacks/tests/ATK-0006-sg-folder-content-unsigned.test.ts",
+      "targets": [
+        "src/core/astgrep.ts",
+        "src/core/resolve.ts",
+        "src/core/cache.ts",
+        "src/core/checker.ts"
+      ],
+      "scenario": "compile 後、手元で見える .torus/cache/sg-<…>/ の中を、鍵を知らずに書き換える（AI の Write・Edit や手元のスクリプトでも書ける。cache/ はフックの検査の対象外で、git の差分にも lock.json にも出ない）。(1) packs/security-resilience/rules/TypeScript・Tsx の sec-secret-005-ts-named-literal を何にも当たらない形にする：compiled.json の印はそのままなので loadCompiled はそのまま使い、compile し直しても setup.json があるのでフォルダを使い回し、書き換えたルールのまま。(2) setup.json の runs から中核のパックを外し（skipped にも書かないので warnings も出ない）、compiled.json を何かで書き換えて作り直させる：compile は setup.json をそのまま使い、中核のパックの設定のない compiled.json に鍵で印を付け直す（compiled.rules には中核の必須ルールが残る）。(3) setup.json を runs: [] にすると、check は SEC-SECRET-005 の違反の例（ルールのテストの invalid）を書いたファイルでも ast-grep を動かさず、errors も指摘も返さない",
+      "fix": "setup.json と sg フォルダの中身を印の範囲に入れる：compiled.json（印付き）にフォルダの中のファイルのハッシュを持たせて isCurrent で照合し、合わなければ作り直す。writeAstGrepConfig は setup.json を印が合うときだけ使い回す（または使い回さずに毎回書く）。runs の sgconfig が鍵で決まるフォルダの中にあることも確かめる。あわせて check は、有効なルールがあるのに ast-grep の設定がないパックを errors にする",
+      "status": "fixed",
+      "rounds": 1,
+      "regressed": false,
+      "testSha256": "d1538673441bac39d27011a55b7f12b956503412285fe7799b6518dc43baf335",
+      "createdAt": "2026-12-06T21:54:54.406Z",
+      "lastRun": {
+        "at": "2026-12-07T07:10:26.793Z",
+        "outcome": "defended",
+        "reason": null,
+        "ms": 7951
+      },
+      "waived": null
+    },
+    {
+      "id": "ATK-0007",
+      "title": "プロジェクトのフォルダを移すと、使い回す setup.json の古い絶対パスのせいで ast-grep の設定を指せなくなる",
+      "category": "other",
+      "language": "typescript",
+      "testFile": ".torus/attacks/tests/ATK-0007-moved-project-stale-sg-paths.test.ts",
+      "targets": [
+        "src/core/astgrep.ts",
+        "src/core/resolve.ts"
+      ],
+      "scenario": "利用者がリポジトリのフォルダを移す・名前を変える（.torus/cache も一緒に移る）。loadCompiled は印の合う compiled.json の設定のパスがないので compile し直すが、writeAstGrepConfig は移した先の sg-<…>/setup.json をそのまま返すので、compiled.astGrep のすべての設定が移す前の場所（もうない）を指したまま、印を付け直される。compile をもう一度呼んでも同じ（入力が変わるまで直らない）。このあと check は存在しない設定で ast-grep を動かすことになる（隔離では ast-grep を起動できないため、そこは実行していない）。HEAD の版は、設定のパスを毎回キャッシュの場所から組み立てていた",
+      "fix": "setup.json にはフォルダからの相対パスを書き、使い回すときに今の cacheDir から絶対パスを組み立てる（または使い回す前に、各設定が今の sg-<…> の中にあって存在するかを確かめ、合わなければ書き直す）",
+      "status": "fixed",
+      "rounds": 1,
+      "regressed": false,
+      "testSha256": "baa8576a481cf5c3354e810c572fa4b6a55ea31d1bb33cac7856994c5e8a754a",
+      "createdAt": "2026-12-06T21:55:04.942Z",
+      "lastRun": {
+        "at": "2026-12-07T07:10:30.467Z",
+        "outcome": "defended",
+        "reason": null,
+        "ms": 3666
+      },
+      "waived": null
+    },
+    {
+      "id": "ATK-0008",
+      "title": "パック ID・ルールの名前でキャッシュのフォルダやファイルとぶつけ、別のパックの ast-grep の設定に紛れ込む（防御の回帰）",
+      "category": "auth",
+      "language": "typescript",
+      "testFile": ".torus/attacks/tests/ATK-0008-per-pack-isolation-pack-ids.test.ts",
+      "targets": [
+        "src/core/astgrep.ts",
+        "src/core/resolve.ts",
+        "src/core/profile.ts"
+      ],
+      "scenario": "副スタイルのパック ID を packs・setup.json・empty・rules・sgconfig.yml・sg-x・Security-Resilience（中核と大文字小文字だけ違う）・security-resilience.tmp・先頭に空白のある名前にする。副スタイルのルールの ID・言語を sgconfig・setup.json・sec-secret-005-ts-named-literal.tsx・rules・packs・小文字の typescript にする。いずれも拒否されるか、各パックの設定は sg-<…>/packs/<パック ID>/ の別々のフォルダにあり、そのパックのルールだけを読み、中核の必須ルールは中核の設定に止める扱いで残る",
+      "fix": "（すでに防御済み）",
+      "status": "fixed",
+      "rounds": 0,
+      "regressed": false,
+      "testSha256": "3aeb76796a1c78b86232cd0c8fc821e7ca9f74669716c8c3cca73497c776b477",
+      "createdAt": "2026-12-06T21:55:06.367Z",
+      "lastRun": {
+        "at": "2026-12-07T07:10:40.067Z",
+        "outcome": "defended",
+        "reason": null,
+        "ms": 9592
+      },
+      "waived": null
+    },
+    {
+      "id": "ATK-0009",
+      "title": "キャッシュの1つの名前を別の種類（ファイル⇔フォルダ）にすると compile が作り直せずに失敗し続け、フックが黙って検査を止める",
+      "category": "other",
+      "language": "typescript",
+      "testFile": ".torus/attacks/tests/ATK-0009-cache-type-swap-v2.test.ts",
+      "targets": [
+        "src/core/astgrep.ts",
+        "src/core/cache.ts",
+        "src/core/resolve.ts",
+        "src/hooks.ts",
+        "src/core/stop.ts"
+      ],
+      "scenario": "鍵を知らずに .torus/cache の中の1つの名前の種類だけを変える：(1) .torus/cache を同じ名前のファイルにする（.torus/.gitignore の cache/ はフォルダにしか当たらないので PR に普通にコミットできる）、(2) sg-<…> をファイルにする、(3) compiled.json.sig をフォルダにする、(4) sg-<…>/setup.json をフォルダにして compiled.json を書き換える。loadCompiled は印やハッシュが合わないので compile で作り直そうとするが、placeFolder の tryRename（astgrep.ts L257-266・L277）が ENOTDIR を投げ直し、writeSignedFile／writeFileAtomic（cache.ts L85-89・paths.ts L134-139）の rename が置き先のフォルダで EISDIR になり、installFolder の setup.json の書き直し（astgrep.ts L306）も同じく失敗し、.torus/cache がファイルなら staging を作れない。どれも置き換えたものが残るので、compile は毎回例外になる。フックは loadCompiled の失敗を hook-errors.log に書いて configErrorNotice に任せる（hooks.ts L309-314）が、post-tool-use は文脈を渡せないので何も出さず、pre-tool-use も方針を渡し終えたセッションでは何も出さない（L270-280）。stop はそのプロジェクトを飛ばす（stop.ts L47-51）。SQL の埋め込み（SEC-INJ-002）を書いた Write の編集後のフックも exitCode 0・出力なしで通る",
+      "fix": "placeFolder は sg-<…> が本物のフォルダでなければ（ファイル・リンク）別名に移してから置き（tryRename は ENOTDIR も置き換えの対象）、使い回しも本物のフォルダのときだけにする。writeSignedFile は writeOwnFile で、置き先にあるフォルダを消してから書く（compiled.json・setup.json とその印）。compile とフックのログは ensureOwnDir で .torus/cache を本物のフォルダにしてから書く。セッションの記録も ensureOwnDir・writeOwnFile で書き、読むときに形を確かめる。作業の記録が書けなくても止める判断は返す（hooks.ts の keepRecords）。compile できないときに一度だけ知らせて通す作りは変えていない（利用者が決める）",
+      "status": "fixed",
+      "rounds": 3,
+      "regressed": false,
+      "testSha256": "e5da03228b8c5d723eac1bb4dca0e46788618a932511b2f338ab69cfc2d88693",
+      "createdAt": "2026-12-07T06:51:32.940Z",
+      "lastRun": {
+        "at": "2026-12-07T07:10:48.677Z",
+        "outcome": "defended",
+        "reason": null,
+        "ms": 8600
+      },
+      "waived": null
+    },
+    {
+      "id": "ATK-0010",
+      "title": "同じ鍵で印が付いた別のプロジェクト・同じプロジェクトの古い書き出し（中核の SQL のルールを無効にしたもの）の持ち込み・入れ替え・一部の差し替え（防御の回帰）",
+      "category": "crypto",
+      "language": "typescript",
+      "testFile": ".torus/attacks/tests/ATK-0010-replay-signed-artifacts.test.ts",
+      "targets": [
+        "src/core/resolve.ts",
+        "src/core/astgrep.ts",
+        "src/core/cache.ts"
+      ],
+      "scenario": "攻撃者は鍵を知らないが、利用者の torus に別のプロジェクトを compile させられる（AI がそこのファイルを Edit するとフックが利用者の鍵で compile する）。(A) 複製した中核のパックの sec-inj-002-ts-sql-template を NEVER_MATCHES() にした別のプロジェクトを compile させ、印の合う sg-<…>（setup.json・印・packs/）と compiled.json・印を被害側のキャッシュに持ち込む：丸ごと被害側の sg-<…> の名前で置く／compiled.json と印・元の名前の sg-<…> を置く／被害側の sg-<…> の packs/security-resilience と setup.json・印だけを替える。(B) PR の途中のコミットで同じプロジェクトの中核のルールを無効にしておき（そのときフックが手元の鍵で印を付ける）、最後のコミットでバイト列まで戻してから、古い compiled.json と印・古い sg-<…> を戻す／古い sg-<…> を今の名前で置く／今の sg-<…> の packs/security-resilience や packs/ を古いものに替える。いずれも compiled.json の inputsHash（resolve.ts L332）、setup.json の tag（astgrep.ts L239）、packs/ のハッシュ（resolve.ts L334・astgrep.ts L240）のどれかが合わず、作り直されて本物のルールが使われる",
+      "fix": "（すでに防御済み）",
+      "status": "fixed",
+      "rounds": 0,
+      "regressed": false,
+      "testSha256": "bbff077c6bc16aff2b0e9e982797eca54692bfbaa470846bc218f0fb4f7fc616",
+      "createdAt": "2026-12-07T06:57:04.545Z",
+      "lastRun": {
+        "at": "2026-12-07T07:11:01.649Z",
+        "outcome": "defended",
+        "reason": null,
+        "ms": 12961
+      },
+      "waived": null
+    }
+  ]
+}

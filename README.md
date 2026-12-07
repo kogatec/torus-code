@@ -101,6 +101,7 @@ Checks run on ast-grep.
 - Rules are written for each language's own idioms (for example, SQL built with `format!` in Rust, `fmt.Sprintf` in Go, and string concatenation in Java), so the number of rules for a principle differs by language. Unsafe deserialization is checked only in TypeScript, Python, and Java, because the common Rust and Go decoders do not run code taken from the data.
 - Dependencies and build outputs (`node_modules`, `dist`, `build`, and Python virtual environments) and minified `*.min.js` files are not checked. `target` is skipped only when it sits next to `Cargo.toml`, `pom.xml`, or `build.gradle`, and `vendor` only when it sits next to `go.mod`, so your own code in a folder with one of these names is still checked.
 - When a single file is checked (after each edit), only the rules for that file's language are loaded.
+- Each pack's rules run in a separate ast-grep process, so a broken rule in one pack does not stop the checks of the other packs. If ast-grep cannot load a rule, only that rule is dropped, and the session start tells you which rule to fix.
 
 ## Configuration files (`.torus/`)
 
@@ -111,6 +112,15 @@ Checks run on ast-grep.
 | `packs/` | Packs copied into the project (edit them if needed, then run `torus lock`) | Yes |
 | `decisions.md` | Records of principle conflicts and design decisions | Yes |
 | `cache/`, `ledger.jsonl`, `audit-history.jsonl` | Cache, work log, and audit history | No (ignored automatically) |
+
+- Packs are read only from real files and folders inside `.torus/packs/`; symbolic links are rejected because they could point outside the pack.
+- If you add rules to a pack, use rule IDs made of letters and digits joined by single `-`, `_`, or `.` characters. Rule IDs become file names in the cache, so they must be unique across the selected packs, ignoring case. A pack's `id` in `pack.yaml` must match its folder name.
+- The cache is used only when it carries a signature made with a per-user key stored in `~/.torus-code/cache-key`. A cache committed to a repository is never trusted; it is rebuilt instead.
+- The ast-grep rules written to the cache are covered as well: the signed cache records a hash of them, and if they change the cache is rebuilt from your packs. The cache is also rebuilt when the ast-grep binary changes (for example, after a plugin update), so dropped rules are checked again.
+- If the key cannot be stored, the cache is rebuilt every time and you get a warning.
+- `.torus/cache` belongs to torus. If something in it has been replaced by a file, folder, or symbolic link of the wrong kind, torus removes it and rebuilds the cache.
+- If ast-grep cannot read a rule in a pack, only that rule is dropped. You get a warning, and `torus check` reports it as an error (exit code 2) when the dropped rule applies to the files being checked.
+- `profile.yaml` and `lock.json` must be real files. If either is a symbolic link, it is not followed.
 
 When an exception is truly needed, write it on that line or the line above, with a reason. Exceptions without a reason are ignored.
 

@@ -5,7 +5,8 @@ import path from "node:path";
 import { git } from "./git.ts";
 import { matchesAny, matchesGlob } from "./glob.ts";
 import type { Severity } from "./packs.ts";
-import { languageOf, PLUGIN_ROOT, relativeToRoot, type Language, type ProjectPaths } from "./paths.ts";
+import { astGrepBin, languageOf, relativeToRoot, type Language, type ProjectPaths } from "./paths.ts";
+import { fileLanguagesOf, type AstGrepRun } from "./astgrep.ts";
 import type { Compiled } from "./resolve.ts";
 
 export interface Finding {
@@ -49,6 +50,13 @@ export interface CheckResult {
   errors: string[];
   /** 検査はできたが、知らせておくこと（git の外なので差分で絞り込まなかった、など） */
   notes: string[];
+  /** ast-grep で検査できたパック（パックごとに別に動かすので、一部のパックだけ失敗することがある） */
+  packsScanned: string[];
+  /**
+   * 検査できなかったパック（ast-grep が失敗した・設定がない）。理由は errors にある。compile で外したルールは含まない
+   * （そのパックのほかのルールは検査していて、外したルールは毎回同じなので）
+   */
+  packsFailed: string[];
 }
 
 const SEVERITY_ORDER: Record<string, number> = { error: 0, warning: 1, info: 2, hint: 3 };
@@ -71,10 +79,8 @@ const BUILD_OUTPUT_MARKERS = new Map([
 const ID_RE = "[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*";
 const ALLOW_RE = new RegExp(`torus-allow\\s+(${ID_RE}(?:\\s*,\\s*${ID_RE})*)(?:\\s*[:：]\\s*(.*))?`);
 
-export function astGrepBin(): string {
-  const local = path.join(PLUGIN_ROOT, "node_modules", ".bin", "ast-grep");
-  return fs.existsSync(local) ? local : "ast-grep";
-}
+/** 実体は paths.ts（compile もルールの確かめに使うため）。ここからも今までどおり使える */
+export { astGrepBin };
 
 /** git diff -U0 の出力から、新しい側で変えた行の範囲を取り出す（削除だけの塊は含めない） */
 export function rangesFromDiff(diff: string): [number, number][] {
@@ -119,7 +125,6 @@ interface RawMatch {
   file: string;
   text: string;
   range: { start: { line: number; column: number }; end: { line: number } };
-  metadata?: { principle?: string };
 }
 
 function fingerprintOf(ruleId: string, text: string): string {
@@ -166,13 +171,79 @@ function buildOutputGlobs(root: string): string[] {
 }
 
 /**
- * 対象に合う ast-grep の設定。すべて同じ言語のファイルなら、その言語のルールだけの設定（ルールがなければ null）。
- * ディレクトリや複数の言語が混ざるとき（kinds が空ならプロジェクト全体）は、全体の設定
+ * 対象に合う、そのパックの ast-grep の設定。すべて同じ言語のファイルなら、その言語のルールだけの設定（ルールがなければ null）。
+ * ディレクトリや複数の言語が混ざるとき（kinds が空ならプロジェクト全体）は、そのパックの全体の設定
  */
-function sgconfigFor(compiled: Compiled, kinds: Set<Language | "dir">): string | null {
-  if (kinds.size !== 1) return compiled.sgconfig;
+function sgconfigFor(run: AstGrepRun, kinds: Set<Language | "dir">): string | null {
+  if (kinds.size !== 1) return run.sgconfig;
   const [kind] = kinds;
-  return kind === "dir" ? compiled.sgconfig : (compiled.sgconfigs[kind] ?? null);
+  return kind === "dir" ? run.sgconfig : (run.sgconfigs[kind] ?? null);
+}
+
+/** ast-grep を動かす対象（読む場所と、検査するファイル・ディレクトリ） */
+type ScanTarget = { root: string; sourceDir: string; targets: string[]; wholeProject: boolean };
+
+/** ast-grep の出力を受け取る上限（大きなプロジェクト全体の検査でも、出力が途中で切れないように） */
+const AST_GREP_MAX_OUTPUT = 256 * 1024 * 1024;
+
+/** ast-grep が検査したファイルの数（--inspect summary の出力から。読めなければ、指定したファイルの数） */
+function scannedFiles(stderr: string, scan: ScanTarget): number {
+  const counted = /scannedFileCount=(\d+)/.exec(stderr);
+  if (counted) return Number(counted[1]);
+  return scan.wholeProject ? 0 : scan.targets.length;
+}
+
+/**
+ * パックごとの設定で ast-grep を動かし、出力の行をまとめて返す。1つのパックで失敗しても、ほかのパックの検査は続ける
+ * （失敗は result.errors に、検査できたパックは result.packsScanned に書く）。当てる設定がどのパックにもなければ null
+ */
+function scanEachPack(compiled: Compiled, kinds: Set<Language | "dir">, scan: ScanTarget, result: CheckResult): string[] | null {
+  const configs = compiled.astGrep.flatMap((run) => {
+    const sgconfig = sgconfigFor(run, kinds);
+    return sgconfig === null ? [] : [{ pack: run.pack, sgconfig }];
+  });
+  if (configs.length === 0) return null;
+  const globs = [...EXCLUDE_GLOBS, ...buildOutputGlobs(scan.root)].flatMap((g) => ["--globs", g]);
+  const lines: string[] = [];
+  for (const { pack, sgconfig } of configs) {
+    // -- の後ろに置き、- で始まる名前のファイルをオプションとして読ませない
+    const args = ["scan", "-c", sgconfig, "--json=stream", "--inspect", "summary", ...globs];
+    if (scan.targets.length > 0) args.push("--", ...scan.targets);
+    const run = spawnSync(astGrepBin(), args, { cwd: scan.sourceDir, encoding: "utf8", maxBuffer: AST_GREP_MAX_OUTPUT });
+    if (run.error) {
+      result.errors.push(`ast-grep を実行できませんでした（パック ${pack}）：${run.error.message}`);
+      result.packsFailed.push(pack);
+      continue;
+    }
+    if (run.status !== 0 && run.status !== 1) {
+      result.errors.push(`ast-grep が失敗しました（パック ${pack}、終了コード ${run.status}）：${(run.stderr ?? "").trim()}`);
+      result.packsFailed.push(pack);
+      continue;
+    }
+    result.filesScanned = Math.max(result.filesScanned, scannedFiles(run.stderr ?? "", scan));
+    result.packsScanned.push(pack);
+    // 1行ずつ足す（push(...配列) は、大きなプロジェクトの出力で引数の数の上限を超える）
+    for (const line of run.stdout.split("\n")) lines.push(line);
+  }
+  return lines;
+}
+
+/**
+ * 検査できないルールを result.errors で知らせる：ast-grep が読めずに compile で外したルールと、有効なルールがあるのに
+ * ast-grep の設定がないパック。対象の言語に当たるものだけ（ディレクトリやプロジェクト全体なら、すべての言語）
+ */
+function reportUncheckedRules(compiled: Compiled, kinds: Set<Language | "dir">, result: CheckResult): void {
+  const everyLanguage = kinds.size === 0 || kinds.has("dir");
+  const applies = (ruleLanguage: string) => everyLanguage || fileLanguagesOf(ruleLanguage).some((l) => kinds.has(l));
+  for (const b of compiled.brokenRules.filter((r) => applies(r.language))) {
+    result.errors.push(`パック ${b.pack} のルール ${b.id} は、ast-grep が読めないため検査していません（${b.reason}）`);
+  }
+  const configured = new Set(compiled.astGrep.map((r) => r.pack));
+  const unconfigured = new Set(compiled.rules.filter((r) => !configured.has(r.pack) && applies(r.language)).map((r) => r.pack));
+  for (const pack of unconfigured) {
+    result.errors.push(`パック ${pack} には有効なルールがありますが、ast-grep の設定がないため検査していません（.torus/cache を消すと作り直します）`);
+    result.packsFailed.push(pack);
+  }
 }
 
 type AllowVerdict = { kind: "none" } | { kind: "invalid" } | { kind: "waived"; reason: string };
@@ -194,7 +265,7 @@ function allowFor(lines: string[], finding: Finding): AllowVerdict {
 
 /** 指摘のない空の結果 */
 export function emptyResult(): CheckResult {
-  return { findings: [], waived: [], invalidAllows: [], filesScanned: 0, errors: [], notes: [] };
+  return { findings: [], waived: [], invalidAllows: [], filesScanned: 0, errors: [], notes: [], packsScanned: [], packsFailed: [] };
 }
 
 /** 指摘を変更行に絞るときの範囲の求め方。絞り込まないなら null（git の外で diffBase を指定したときは知らせる） */
@@ -244,31 +315,16 @@ export function check(paths: ProjectPaths, compiled: Compiled, opts: CheckOption
     }
     if (targets.length === 0) return result;
   }
-  const sgconfig = sgconfigFor(compiled, kinds);
-  // その言語のルールがひとつもなければ（古い版のパックの .rs など）、ast-grep を動かさない
-  if (sgconfig === null) return result;
-
-  const args = ["scan", "-c", sgconfig, "--json=stream", "--include-metadata", "--inspect", "summary"];
-  for (const g of [...EXCLUDE_GLOBS, ...buildOutputGlobs(root)]) args.push("--globs", g);
-  // -- の後ろに置き、- で始まる名前のファイルをオプションとして読ませない
-  if (targets.length > 0) args.push("--", ...targets);
-  const run = spawnSync(astGrepBin(), args, { cwd: sourceDir, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
-  if (run.error) {
-    result.errors.push(`ast-grep を実行できませんでした：${run.error.message}`);
-    return result;
-  }
-  if (run.status !== 0 && run.status !== 1) {
-    result.errors.push(`ast-grep が失敗しました（終了コード ${run.status}）：${(run.stderr ?? "").trim()}`);
-    return result;
-  }
-  const scanned = /scannedFileCount=(\d+)/.exec(run.stderr ?? "");
-  result.filesScanned = scanned ? Number(scanned[1]) : wholeProject ? 0 : targets.length;
+  reportUncheckedRules(compiled, kinds, result);
+  // その言語のルールがどのパックにもなければ（古い版のパックの .rs など）、ast-grep を動かさない
+  const output = scanEachPack(compiled, kinds, { root, sourceDir, targets, wholeProject }, result);
+  if (output === null) return result;
 
   const ruleById = new Map(compiled.rules.map((r) => [r.id, r]));
   const profile = compiled.profile;
   const buildOutputCache = new Map<string, boolean>();
   const found: Finding[] = [];
-  for (const line of run.stdout.split("\n")) {
+  for (const line of output) {
     if (!line.trim()) continue;
     let raw: RawMatch;
     try {
@@ -283,7 +339,7 @@ export function check(paths: ProjectPaths, compiled: Compiled, opts: CheckOption
     const file = relativeToRoot(sourceDir, path.resolve(sourceDir, raw.file));
     if (file === null || EXCLUDED_DIR_RE.test(file + "/") || GENERATED_FILE_RE.test(file)) continue;
     if (inBuildOutput(root, file, buildOutputCache)) continue;
-    const principle = raw.metadata?.principle ?? rule.principle;
+    const principle = rule.principle; // ルールの metadata はパックの作者が書けるので使わない（中核の原則を名乗らせない）
     if (matchesAny(file, profile.exclude_paths) || matchesAny(file, rule.excludePaths)) continue;
     const overridden = Object.entries(profile.overrides.paths).some(
       ([glob, v]) => matchesGlob(file, glob) && v.disable.includes(principle),

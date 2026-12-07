@@ -7,7 +7,7 @@ import { matchesAny } from "./core/glob.ts";
 import { appendLedger } from "./core/ledger.ts";
 import { EDIT_TOOLS, firstProjectRoot, projectOfEdit, startDirs } from "./core/locate.ts";
 import { currentHead } from "./core/git.ts";
-import { languageOf, projectPaths, relativeToRoot, type ProjectPaths } from "./core/paths.ts";
+import { ensureOwnDir, languageOf, projectPaths, relativeToRoot, type ProjectPaths } from "./core/paths.ts";
 import { checkLock } from "./core/project.ts";
 import { renderFileContext, renderFindingsFeedback, renderSessionContext } from "./core/render.ts";
 import { loadCompiled, type Compiled } from "./core/resolve.ts";
@@ -56,6 +56,28 @@ function editTarget(input: any, paths: ProjectPaths, compiled: Compiled): Target
   return { rel, abs };
 }
 
+/**
+ * 検査できなかったパック（ast-grep が失敗した・設定がない）を返し、あれば理由を hook-errors.log に残す。
+ * compile で外したルール（errors には入る）は毎回同じなので、基準を作る妨げにせず、warnings で知らせているので記録もしない
+ */
+/**
+ * 作業の記録（ファイルの状態・作業したプロジェクト・ledger）を書く。書けなくても（キャッシュが壊れているなど）止める判断や
+ * 案内は返せるよう、失敗は hook-errors.log に残すだけにする
+ */
+function keepRecords(root: string, event: string, write: () => void): void {
+  try {
+    write();
+  } catch (err) {
+    logHookError(root, event, err);
+  }
+}
+
+function failedPacks(root: string, event: string, result: CheckResult | null): string[] {
+  if (result === null || result.packsFailed.length === 0) return [];
+  logHookError(root, event, result.errors.join("\n"));
+  return result.packsFailed;
+}
+
 function checkFile(paths: ProjectPaths, compiled: Compiled, rel: string): CheckResult {
   return check(paths, compiled, { paths: [rel] });
 }
@@ -95,8 +117,8 @@ function preToolUse(input: any, paths: ProjectPaths, compiled: Compiled, session
   const policy = claimPolicy(paths, session, false) ? policyText(paths, compiled) : null;
   const exists = fs.existsSync(target.abs);
   const before = exists ? checkFile(paths, compiled, target.rel) : null;
-  // 検査そのものが失敗したときは基準を作らない（後で既存の違反を新しいものと取り違えるため）
-  if (before && before.errors.length > 0) return withContext("PreToolUse", [policy]);
+  // 検査できなかったパックがあれば基準を作らない（そのパックの既存の違反が基準から抜け、編集後に新しいものと取り違えるため）
+  if (failedPacks(paths.root, "pre-tool-use", before).length > 0) return withContext("PreToolUse", [policy]);
   const fingerprints = before ? before.findings.map((f) => f.fingerprint) : [];
   const state = readFileState(paths, session, target.rel) ?? newState(target.rel, fingerprints);
   state.lastBaseline = fingerprints;
@@ -105,8 +127,10 @@ function preToolUse(input: any, paths: ProjectPaths, compiled: Compiled, session
     fileContext = renderFileContext(compiled, target.rel);
     state.contextShown = true;
   }
-  writeFileState(paths, session, state);
-  rememberProject(os.homedir(), session, paths.root);
+  keepRecords(paths.root, "pre-tool-use", () => {
+    writeFileState(paths, session, state);
+    rememberProject(os.homedir(), session, paths.root);
+  });
   return withContext("PreToolUse", [policy, fileContext]);
 }
 
@@ -115,7 +139,9 @@ function postToolUse(input: any, paths: ProjectPaths, compiled: Compiled, sessio
   if (!target) return { exitCode: 0 };
   const written = writtenStrings(input);
   const checked = fs.existsSync(target.abs) ? checkFile(paths, compiled, target.rel) : null;
-  if (checked && checked.errors.length > 0) return { exitCode: 0 };
+  const failed = failedPacks(paths.root, "post-tool-use", checked);
+  // どのパックも検査できなかったときは、比べるものがない。一部のパックだけなら、検査できたパックの結果で続ける
+  if (failed.length > 0 && checked?.packsScanned.length === 0) return { exitCode: 0 };
   const after = checked?.findings ?? [];
   let state = readFileState(paths, session, target.rel);
   let added: Finding[];
@@ -129,6 +155,8 @@ function postToolUse(input: any, paths: ProjectPaths, compiled: Compiled, sessio
       target.rel,
       after.filter((f) => !addedSet.has(f)).map((f) => f.fingerprint),
     );
+    // 検査できなかったパックの既存の違反は基準に入っていないので、終了時に新しいものと取り違えないよう記録する
+    if (failed.length > 0) state.partialPacks = failed;
   }
   state.changedLines += written.reduce((sum, s) => sum + countLines(s), 0);
 
@@ -152,16 +180,20 @@ function postToolUse(input: any, paths: ProjectPaths, compiled: Compiled, sessio
       blocking.push(f);
     }
   }
-  state.lastBaseline = after.map((f) => f.fingerprint);
-  writeFileState(paths, session, state);
-  // 終了時の検査が、始めた場所と違うプロジェクトでも見つけられるように記録する
-  rememberProject(os.homedir(), session, paths.root);
-  appendLedger(paths, {
-    event: "edit",
-    session,
-    file: target.rel,
-    new: added.map((f) => ({ principle: f.principle, ruleId: f.ruleId, line: f.line, blocking: f.blocking })),
-    after: after.length,
+  // 一部のパックを検査できなかった結果は、次の編集の基準にしない（前の基準のまま比べる）
+  if (failed.length === 0) state.lastBaseline = after.map((f) => f.fingerprint);
+  const recorded = state;
+  keepRecords(paths.root, "post-tool-use", () => {
+    writeFileState(paths, session, recorded);
+    // 終了時の検査が、始めた場所と違うプロジェクトでも見つけられるように記録する
+    rememberProject(os.homedir(), session, paths.root);
+    appendLedger(paths, {
+      event: "edit",
+      session,
+      file: target.rel,
+      new: added.map((f) => ({ principle: f.principle, ruleId: f.ruleId, line: f.line, blocking: f.blocking })),
+      after: after.length,
+    });
   });
 
   const feedback = renderFindingsFeedback(target.rel, [...blocking, ...advisory]);
@@ -268,9 +300,10 @@ function logHookError(root: string | null, event: string, err: unknown): void {
   if (!root) return;
   try {
     const paths = projectPaths(root);
-    fs.mkdirSync(paths.cacheDir, { recursive: true });
+    // キャッシュのフォルダがファイルやリンクに替わっていても、作り直して書く
+    const log = path.join(ensureOwnDir(paths.torusDir, "cache"), "hook-errors.log");
     const detail = err instanceof Error ? (err.stack ?? err.message) : String(err);
-    fs.appendFileSync(path.join(paths.cacheDir, "hook-errors.log"), `${new Date().toISOString()}\t${event}\t${detail}\n`);
+    fs.appendFileSync(log, `${new Date().toISOString()}\t${event}\t${detail}\n`);
   } catch {
     // ログを書けなくても、セッションは壊さない
   }

@@ -53,10 +53,13 @@ function stopTargets(dirs: string[], session: string, logError: StopErrorLog): S
   return targets;
 }
 
-/** 検査する。検査そのものが失敗したら、止めずに進むが、黙って見逃したことが分かるように記録する */
+/**
+ * 検査する。検査できなかったパックがあれば、止めずに進むが、黙って見逃したことが分かるように記録する
+ * （compile で外したルールは warnings で知らせているので記録しない）
+ */
 function checkTarget(target: StopTarget, opts: CheckOptions, logError: StopErrorLog): CheckResult {
   const result = check(target.paths, target.compiled, opts);
-  if (result.errors.length > 0) logError(target.paths.root, new Error(result.errors.join("\n")));
+  if (result.packsFailed.length > 0) logError(target.paths.root, new Error(result.errors.join("\n")));
   return result;
 }
 
@@ -66,9 +69,12 @@ function remainingViolations(target: StopTarget, logError: StopErrorLog): Findin
   // paths が空だとプロジェクト全体の検査になるので、触ったファイルがなければ何もしない
   if (states.length === 0) return [];
   const result = checkTarget(target, { paths: states.map((s) => s.file) }, logError);
+  const packOf = new Map(target.compiled.rules.map((r) => [r.id, r.pack]));
   const remaining: Finding[] = [];
   for (const s of states) {
-    const mine = result.findings.filter((f) => f.file === s.file);
+    // 基準に指摘が入っていないパック（partialPacks）の指摘は、この作業で入ったものか分からないので除く
+    const unknown = new Set(s.partialPacks ?? []);
+    const mine = result.findings.filter((f) => f.file === s.file && !unknown.has(packOf.get(f.ruleId) ?? ""));
     for (const f of diffFingerprints(s.firstBaseline, mine)) {
       if (f.blocking && (s.blockedCounts[f.fingerprint] ?? 0) <= MAX_BLOCKS) remaining.push(f);
     }
