@@ -17,13 +17,17 @@ test("ast-grep の設定はパックごと・ファイルの言語ごとに作�
   assert.deepEqual(compiled.astGrep.map((r) => r.pack), ["security-resilience", "maintainable"]);
   for (const run of compiled.astGrep) {
     assert.deepEqual(Object.keys(run.sgconfigs).sort(), ["go", "java", "javascript", "python", "rust", "typescript"]);
-    assert.deepEqual(read(run.sgconfigs.rust), { ruleDirs: ["rules/Rust"] });
-    assert.deepEqual(read(run.sgconfigs.typescript), { ruleDirs: ["rules/TypeScript", "rules/Tsx"] });
-    assert.deepEqual(read(run.sgconfigs.javascript), {
-      ruleDirs: ["rules/Tsx"],
-      languageGlobs: { tsx: ["*.js", "*.mjs", "*.cjs", "*.jsx"] },
-    });
-    assert.deepEqual(read(run.sgconfig).ruleDirs, ["rules"]);
+    // ruleDirs には、ルールのフォルダではなくファイルを1つずつ書く（フォルダを歩かせると、プロジェクトの .ignore なども読む）
+    const rulesDir = path.join(path.dirname(run.sgconfig), "rules");
+    const filesOf = (...languages: string[]) =>
+      languages.flatMap((l) => fs.readdirSync(path.join(rulesDir, l)).map((f) => `rules/${l}/${f}`)).sort();
+    const listed = (file: string | undefined) => [...(read(file).ruleDirs as string[])].sort();
+    assert.deepEqual(listed(run.sgconfigs.rust), filesOf("Rust"));
+    assert.deepEqual(listed(run.sgconfigs.typescript), filesOf("TypeScript", "Tsx"));
+    assert.deepEqual(listed(run.sgconfigs.javascript), filesOf("Tsx"));
+    assert.deepEqual(read(run.sgconfigs.javascript).languageGlobs, { tsx: ["*.js", "*.mjs", "*.cjs", "*.jsx"] });
+    assert.equal(read(run.sgconfigs.rust).languageGlobs, undefined);
+    assert.deepEqual(listed(run.sgconfig), filesOf(...fs.readdirSync(rulesDir)));
     // 設定のフォルダには、そのパックのルールだけがある（ほかのパックの壊れたルールに巻き込まれない）
     const own = new Set(compiled.rules.filter((r) => r.pack === run.pack).map((r) => `${r.id}.yml`));
     const files = fs.readdirSync(path.join(path.dirname(run.sgconfig), "rules", "Rust"));

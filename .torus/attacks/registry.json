@@ -118,13 +118,13 @@
       "status": "fixed",
       "rounds": 0,
       "regressed": false,
-      "testSha256": "be90fd325de91779deddad2e426db752507e7e068ab37ceaa6b0137e0e8b22ff",
+      "testSha256": "ceb400336736a194ae3ec278f4b2ff1227add2bacb26cd949ecc7e30552b11a8",
       "createdAt": "2026-12-06T13:20:03.432Z",
       "lastRun": {
-        "at": "2026-12-07T07:10:18.830Z",
+        "at": "2026-12-08T11:50:37.329Z",
         "outcome": "defended",
         "reason": null,
-        "ms": 4691
+        "ms": 2685
       },
       "waived": null
     },
@@ -143,15 +143,15 @@
       "scenario": "compile 後、手元で見える .torus/cache/sg-<…>/ の中を、鍵を知らずに書き換える（AI の Write・Edit や手元のスクリプトでも書ける。cache/ はフックの検査の対象外で、git の差分にも lock.json にも出ない）。(1) packs/security-resilience/rules/TypeScript・Tsx の sec-secret-005-ts-named-literal を何にも当たらない形にする：compiled.json の印はそのままなので loadCompiled はそのまま使い、compile し直しても setup.json があるのでフォルダを使い回し、書き換えたルールのまま。(2) setup.json の runs から中核のパックを外し（skipped にも書かないので warnings も出ない）、compiled.json を何かで書き換えて作り直させる：compile は setup.json をそのまま使い、中核のパックの設定のない compiled.json に鍵で印を付け直す（compiled.rules には中核の必須ルールが残る）。(3) setup.json を runs: [] にすると、check は SEC-SECRET-005 の違反の例（ルールのテストの invalid）を書いたファイルでも ast-grep を動かさず、errors も指摘も返さない",
       "fix": "setup.json と sg フォルダの中身を印の範囲に入れる：compiled.json（印付き）にフォルダの中のファイルのハッシュを持たせて isCurrent で照合し、合わなければ作り直す。writeAstGrepConfig は setup.json を印が合うときだけ使い回す（または使い回さずに毎回書く）。runs の sgconfig が鍵で決まるフォルダの中にあることも確かめる。あわせて check は、有効なルールがあるのに ast-grep の設定がないパックを errors にする",
       "status": "fixed",
-      "rounds": 1,
+      "rounds": 0,
       "regressed": false,
-      "testSha256": "d1538673441bac39d27011a55b7f12b956503412285fe7799b6518dc43baf335",
+      "testSha256": "6dd4020ababc2bdaf6bfa76ae9935c89697609d20b7af508091c4aba4adf58e2",
       "createdAt": "2026-12-06T21:54:54.406Z",
       "lastRun": {
-        "at": "2026-12-07T07:10:26.793Z",
+        "at": "2026-12-08T11:50:42.086Z",
         "outcome": "defended",
         "reason": null,
-        "ms": 7951
+        "ms": 4747
       },
       "waived": null
     },

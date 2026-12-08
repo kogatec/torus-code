@@ -69,6 +69,8 @@ function addSecondaryRule(paths: ProjectPaths, doc: Record<string, unknown>): vo
 
 function filesUnder(dir: string): string[] {
   if (!fs.existsSync(dir)) return [];
+  // ruleDirs には、フォルダではなくルールのファイルを1つずつ書く（compile の 8 から。フォルダを歩かせないため）
+  if (!fs.statSync(dir).isDirectory()) return [path.basename(dir)];
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? filesUnder(path.join(dir, e.name)) : [e.name]));
 }
 

@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { check } from "../src/core/checker.ts";
 import {
   addSecondaryRule,
   breakCompiledRule,
   CLEAN_CODE,
+  git,
   hookHome,
   isBlock,
   replaceWithDir,
@@ -120,4 +122,21 @@ test("形の違うセッションの記録があっても、終了時の検査�
   fs.writeFileSync(path.join(paths.sessionsDir, "c2", "files", "0000000000000000.json"), "{}");
   const stop = runHookProc("stop", { session_id: "c2", cwd: root }, root);
   assert.ok(isBlock(stop), stop.stdout);
+});
+
+test("リポジトリの .gitignore・.ignore に ast-grep が読めない行があっても、検査は動き、フックは必須の違反を止める", () => {
+  const { root, paths, compiled } = setupProject();
+  git(root, "init", "-q");
+  // git では正しい行だが、ast-grep の glob としては読めない。ast-grep はルールのフォルダを歩くときに、親フォルダのこれらも読む
+  write(root, ".gitignore", "a}\n");
+  write(root, ".ignore", "{\n");
+  write(root, "src/repo.ts", SQL_VIOLATION);
+  for (const opts of [{}, { paths: ["src/repo.ts"] }]) {
+    const result = check(paths, compiled, opts);
+    assert.deepEqual(result.errors, [], JSON.stringify(opts));
+    assert.ok(result.findings.some((f) => f.principle === "SEC-INJ-002" && f.blocking), JSON.stringify(opts));
+  }
+  // フックは、どのパックも検査できないと止めずに通すので、この1行で必須の検査を外せていた
+  const { post } = writeFile(root, "s-ignore", "src/new.ts", SQL_VIOLATION);
+  assert.ok(isBlock(post), post.stdout);
 });

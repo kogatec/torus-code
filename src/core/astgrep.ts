@@ -142,17 +142,22 @@ export function fileLanguagesOf(ruleLanguage: string): Language[] {
 
 /**
  * 1つのパックのルールと設定を packDir に書く。ルールは言語ごとのディレクトリに分け、全体の設定のほかに、
- * ファイルの言語ごとの設定も作る。返すのは、ファイルの言語ごとの設定を作った言語
+ * ファイルの言語ごとの設定も作る。返すのは、ファイルの言語ごとの設定を作った言語。
+ * 設定の ruleDirs には、ルールのフォルダではなくファイルを1つずつ書く。フォルダを書くと、ast-grep はフォルダを歩くときに
+ * プロジェクトやリポジトリの .ignore・.gitignore も読み、git では正しくても ast-grep が読めない行（{ など）が1行あるだけで
+ * 検査ごと失敗した（フックは、どのパックも検査できないと止めずに通すので、その1行で必須の検査を外せた）
  */
 function writePackConfig(packDir: string, pack: Pack, rules: RuleToWrite[], javascript: boolean): Language[] {
   const present = new Set(rules.flatMap((r) => (r.language === "TypeScript" ? ["TypeScript", "Tsx"] : [r.language])));
-  const ruleDirsFor = (lang: Language) => RULE_LANGUAGES[lang].filter((l) => present.has(l)).map((l) => `rules/${l}`);
+  const ruleLanguagesFor = (lang: Language) => RULE_LANGUAGES[lang].filter((l) => present.has(l));
   const fileLanguages = (Object.keys(RULE_LANGUAGES) as Language[]).filter(
-    (lang) => ruleDirsFor(lang).length > 0 && (lang !== "javascript" || javascript),
+    (lang) => ruleLanguagesFor(lang).length > 0 && (lang !== "javascript" || javascript),
   );
   const rulesRoot = path.join(packDir, "rules");
   fs.mkdirSync(rulesRoot, { recursive: true });
   const configs = new Map(pack.rules.map((r) => [r.id, r.config] as const));
+  // ルールの言語ごとの、書いたファイル（packDir からの相対パス）
+  const filesByLanguage = new Map<string, string[]>();
   const writeRule = (language: string, id: string, config: Record<string, unknown>) => {
     // ID と言語はパックの読み込みで形を確かめているが、ファイルの場所になるので、書く直前にもフォルダの内側かを確かめる
     const rel = relativeToRoot(rulesRoot, path.join(language, `${id}.yml`));
@@ -160,16 +165,19 @@ function writePackConfig(packDir: string, pack: Pack, rules: RuleToWrite[], java
     const file = path.join(rulesRoot, rel);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, YAML.stringify(config));
+    filesByLanguage.set(language, [...(filesByLanguage.get(language) ?? []), `rules/${rel}`]);
   };
   for (const rule of rules) {
     const config = compiledRuleConfig(configs.get(rule.id) ?? {}, rule);
     writeRule(rule.language, rule.id, config);
     if (rule.language === "TypeScript") writeRule("Tsx", `${rule.id}__tsx`, { ...config, id: `${rule.id}__tsx`, language: "Tsx" });
   }
+  const ruleFiles = (languages: string[]) => languages.flatMap((l) => filesByLanguage.get(l) ?? []);
   const languageGlobs = javascript ? { languageGlobs: { tsx: JAVASCRIPT_GLOBS } } : {};
-  fs.writeFileSync(path.join(packDir, "sgconfig.yml"), YAML.stringify({ ruleDirs: ["rules"], ...languageGlobs }));
+  const all = { ruleDirs: ruleFiles([...filesByLanguage.keys()]), ...languageGlobs };
+  fs.writeFileSync(path.join(packDir, "sgconfig.yml"), YAML.stringify(all));
   for (const lang of fileLanguages) {
-    const config = { ruleDirs: ruleDirsFor(lang), ...(lang === "javascript" ? languageGlobs : {}) };
+    const config = { ruleDirs: ruleFiles(ruleLanguagesFor(lang)), ...(lang === "javascript" ? languageGlobs : {}) };
     fs.writeFileSync(path.join(packDir, `sgconfig-${lang}.yml`), YAML.stringify(config));
   }
   return fileLanguages;

@@ -12,8 +12,9 @@ import { astGrepIdentity, ensureOwnDir, type ProjectPaths } from "./paths.ts";
  * コンパイル結果の形やルールの書き出し方を変えたら上げる（古いキャッシュを捨てるため）。
  * パックの確かめを足したときも上げる（キャッシュがあると compile を通らないので、古いキャッシュは新しい確かめを受けていない）。
  * 7：ast-grep の設定のフォルダの中身のハッシュと、読めずに外したルールを持つ
+ * 8：ast-grep の設定の ruleDirs に、ルールのフォルダではなくファイルを1つずつ書く（フォルダを歩かせない）
  */
-const COMPILER_VERSION = "7";
+const COMPILER_VERSION = "8";
 /** inputsHash の長さ（16 進の桁数） */
 const INPUTS_HASH_LENGTH = 16;
 /** 外したルールの知らせに並べる ID の数（多いときは残りを数で示す） */

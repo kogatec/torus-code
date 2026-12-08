@@ -79,7 +79,11 @@ function coreRuleProblem(paths: ProjectPaths, compiled: Compiled): string | null
   if (rel.startsWith("..") || path.isAbsolute(rel) || !rel.startsWith("sg-")) return `中核の設定がキャッシュの sg- のフォルダの外：${run.sgconfig}`;
   if (!fs.existsSync(run.sgconfig)) return `中核の設定がない：${run.sgconfig}`;
   const cfg = YAML.parse(fs.readFileSync(run.sgconfig, "utf8")) as { ruleDirs?: unknown };
-  if (JSON.stringify(cfg.ruleDirs) !== JSON.stringify(["rules"])) return `中核の設定の ruleDirs が変わった：${JSON.stringify(cfg.ruleDirs)}`;
+  // ruleDirs には、ルールのファイルを1つずつ書く（compile の 8 から）。中核の必須ルールのファイルが入り、どれも rules/ の中にあること
+  const ruleDirs = Array.isArray(cfg.ruleDirs) ? cfg.ruleDirs.map(String) : [];
+  const coreFiles = [`rules/TypeScript/${CORE_RULE}.yml`, `rules/Tsx/${CORE_RULE}__tsx.yml`];
+  if (!coreFiles.every((f) => ruleDirs.includes(f))) return `中核の設定の ruleDirs に中核の必須ルールがない：${JSON.stringify(cfg.ruleDirs)}`;
+  if (ruleDirs.some((d) => !d.startsWith("rules/") || d.split("/").includes(".."))) return `中核の設定の ruleDirs に rules/ の外のものがある：${JSON.stringify(cfg.ruleDirs)}`;
   const expected = loadPack(path.join(paths.packsDir, CORE_PACK)).rules.find((r) => r.id === CORE_RULE);
   assert.ok(expected, "中核のパックにルールがない（準備の失敗）");
   for (const ruleRel of [path.join("TypeScript", `${CORE_RULE}.yml`), path.join("Tsx", `${CORE_RULE}__tsx.yml`)]) {
