@@ -126,3 +126,32 @@ test("追跡していない、git が無視するもの（ビルドの出力な�
   assert.deepEqual(filesWithInj(paths, compiled, { paths: ["newpkg/out"] }), ["newpkg/out/o.ts"]);
   assert.deepEqual(filesWithInj(paths, compiled, { paths: ["src/scratch.local.ts"] }), ["src/scratch.local.ts"]);
 });
+
+test(". で始まる名前のフォルダは、git の中では歩く（git が無視する追跡外のものは外す）。git の外では今までどおり歩かない", () => {
+  const { root, paths, compiled } = setupProject();
+  write(root, "src/.x/evil.ts", SQL_VIOLATION);
+  write(root, ".github/scripts/release.ts", SQL_VIOLATION);
+  write(root, ".next/server/page.js", "const q = (id) => db.query(`SELECT * FROM t WHERE id = ${id}`);\n");
+  write(root, ".gitignore", ".next/\n");
+  // git の外では、.next のような道具のフォルダを見分けられないので、. で始まる名前のフォルダは歩かない
+  assert.deepEqual(filesWithInj(paths, compiled), [], "git の外");
+  git(root, "init", "-q");
+  git(root, "add", "-A");
+  git(root, "commit", "-q", "-m", "first");
+  const expected = [".github/scripts/release.ts", "src/.x/evil.ts"];
+  assert.deepEqual(filesWithInj(paths, compiled), expected, "git の中：全体");
+  assert.deepEqual(filesWithInj(paths, compiled, { paths: ["src"] }), ["src/.x/evil.ts"], "git の中：フォルダ");
+  assert.deepEqual(filesWithInj(paths, compiled, { diffBase: "HEAD" }), [], "git の中：差分（変更なし）");
+});
+
+test("Yarn の .yarn は、隣に .yarnrc.yml があるときだけ外す（同じ名前のフォルダの自前のコードは検査する）", () => {
+  const { root, paths, compiled } = setupProject();
+  write(root, ".yarnrc.yml", "nodeLinker: pnp\n");
+  write(root, ".yarn/releases/yarn-4.cjs", "const q = (id) => db.query(`SELECT * FROM t WHERE id = ${id}`);\n");
+  write(root, "src/.yarn/own.ts", SQL_VIOLATION);
+  git(root, "init", "-q");
+  git(root, "add", "-A");
+  git(root, "commit", "-q", "-m", "first");
+  assert.deepEqual(filesWithInj(paths, compiled), ["src/.yarn/own.ts"]);
+  assert.deepEqual(filesWithInj(paths, compiled, { paths: [".yarn/releases/yarn-4.cjs"] }), []);
+});

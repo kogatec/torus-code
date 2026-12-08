@@ -27,15 +27,18 @@ const UNSAFE_NAME_RE = /[\u0000-\u001f\u007f�]/;
 const IGNORED_MARK = "!! ";
 
 /**
- * git が無視している、追跡していないもの（ビルドの出力・依存・手元の作業用のフォルダなど）を、ast-grep が歩く対象から
- * 外す --globs の値。追跡しているファイルは、.gitignore などに書かれていても入らない（PR で .gitignore に書き足すだけで
- * 検査を抜けられないように）。名前を指定したフォルダ（targets）が git に無視されていれば、その中身は外さない（指定した
- * ものは検査する）。git の外や、git が使えないときは空（すべて検査する）
+ * フォルダを歩く検査（全体・フォルダ）で ast-grep に渡す引数。ignore ファイルは読ませない（NO_IGNORE_FILES）。
+ * git の中では、. で始まる名前のフォルダも歩かせ（--no-ignore hidden。PR で src/.x/ に置くだけで検査を抜けられないように）、
+ * git が無視している追跡外のもの（ビルドの出力・依存・.next・.tox などの道具のフォルダ）を --globs で外す。追跡している
+ * ファイルは、.gitignore などに書かれていても外さない。名前を指定したフォルダ（targets）が git に無視されていれば、
+ * その中身は外さない（指定したものは検査する）。git の外や git が使えないときは、. で始まる名前のフォルダは今までどおり
+ * 歩かない（道具のフォルダを見分けられないため）
  */
-export function untrackedIgnoredGlobs(root: string, targets: readonly string[], skip: (rel: string) => boolean): string[] {
+export function walkArgs(root: string, targets: readonly string[], skip: (rel: string) => boolean): string[] {
   const listed = listUntrackedIgnored(root);
-  if (listed === null) return [];
-  return ignoredGlobs(listed, namedIgnoredDirs(root, targets, listed), skip);
+  if (listed === null) return [...NO_IGNORE_FILES];
+  const globs = ignoredGlobs(listed, namedIgnoredDirs(root, targets, listed), skip);
+  return [...NO_IGNORE_FILES, "--no-ignore", "hidden", ...globs.flatMap((glob) => ["--globs", glob])];
 }
 
 /**

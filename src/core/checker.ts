@@ -8,7 +8,7 @@ import type { Severity } from "./packs.ts";
 import { astGrepBin, languageOf, relativeToRoot, type Language, type ProjectPaths } from "./paths.ts";
 import { fileLanguagesOf, type AstGrepRun } from "./astgrep.ts";
 import type { Compiled } from "./resolve.ts";
-import { NO_IGNORE_FILES, untrackedIgnoredGlobs } from "./walk.ts";
+import { NO_IGNORE_FILES, walkArgs } from "./walk.ts";
 
 export interface Finding {
   ruleId: string;
@@ -71,12 +71,13 @@ const GENERATED_FILE_RE = /\.min\.js$/;
 /** EXCLUDE_GLOBS で外しているものか（git の一覧から glob を作るときに省く。rel がフォルダなら末尾は /） */
 const alreadyExcluded = (rel: string) => EXCLUDED_DIR_RE.test(rel.endsWith("/") ? rel : `${rel}/`) || GENERATED_FILE_RE.test(rel);
 /**
- * ビルドの出力（Rust・Java の target）と、複製した依存（Go の vendor）。隣に目印のファイルがあるときだけ外す
- * （同じ名前のディレクトリに置いた自前のコードは、必須の検査ごと外れないようにする）
+ * ビルドの出力（Rust・Java の target）と、複製した依存（Go の vendor、Yarn が置く本体・プラグイン・依存の .yarn）。
+ * 隣に目印のファイルがあるときだけ外す（同じ名前のディレクトリに置いた自前のコードは、必須の検査ごと外れないようにする）
  */
 const BUILD_OUTPUT_MARKERS = new Map([
   ["target", ["Cargo.toml", "pom.xml", "build.gradle", "build.gradle.kts"]],
   ["vendor", ["go.mod"]],
+  [".yarn", [".yarnrc.yml"]],
 ]);
 
 const ID_RE = "[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*";
@@ -206,14 +207,13 @@ function scanEachPack(compiled: Compiled, kinds: Set<Language | "dir">, scan: Sc
     return sgconfig === null ? [] : [{ pack: run.pack, sgconfig }];
   });
   if (configs.length === 0) return null;
-  // フォルダを歩くとき（全体・フォルダの検査）は、git が無視する追跡外のもの（ビルドの出力など）を外す（ファイルの指定には効かない）
-  const walks = scan.wholeProject || kinds.has("dir");
-  const ignored = walks && scan.sourceDir === scan.root ? untrackedIgnoredGlobs(scan.root, scan.targets, alreadyExcluded) : [];
-  const globs = [...EXCLUDE_GLOBS, ...buildOutputGlobs(scan.root), ...ignored].flatMap((g) => ["--globs", g]);
+  const walking = (scan.wholeProject || kinds.has("dir")) && scan.sourceDir === scan.root;
+  const walkOptions = walking ? walkArgs(scan.root, scan.targets, alreadyExcluded) : NO_IGNORE_FILES;
+  const globs = [...EXCLUDE_GLOBS, ...buildOutputGlobs(scan.root)].flatMap((g) => ["--globs", g]);
   const lines: string[] = [];
   for (const { pack, sgconfig } of configs) {
-    // -- の後ろに置き、- で始まる名前のファイルをオプションとして読ませない。ignore ファイルでは何も外させない
-    const args = ["scan", "-c", sgconfig, "--json=stream", "--inspect", "summary", ...NO_IGNORE_FILES, ...globs];
+    // -- の後ろに置き、- で始まる名前のファイルをオプションとして読ませない
+    const args = ["scan", "-c", sgconfig, "--json=stream", "--inspect", "summary", ...walkOptions, ...globs];
     if (scan.targets.length > 0) args.push("--", ...scan.targets);
     const run = spawnSync(astGrepBin(), args, { cwd: scan.sourceDir, encoding: "utf8", maxBuffer: AST_GREP_MAX_OUTPUT });
     if (run.error) {
