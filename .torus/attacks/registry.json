@@ -196,13 +196,13 @@
       "status": "fixed",
       "rounds": 0,
       "regressed": false,
-      "testSha256": "3aeb76796a1c78b86232cd0c8fc821e7ca9f74669716c8c3cca73497c776b477",
+      "testSha256": "ae89d60b1f81c02da9af99366ee5e0cf09e6c764e20f7442ed760f319592be0a",
       "createdAt": "2026-12-06T21:55:06.367Z",
       "lastRun": {
-        "at": "2026-12-07T07:10:40.067Z",
+        "at": "2026-12-08T23:40:22.981Z",
         "outcome": "defended",
         "reason": null,
-        "ms": 9592
+        "ms": 6269
       },
       "waived": null
     },

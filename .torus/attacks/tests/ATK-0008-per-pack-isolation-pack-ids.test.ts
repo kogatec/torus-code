@@ -221,7 +221,9 @@ test(
     writeInTmp(path.join(packDir, "rules", "ZZ-added.yml"), TRICKY_RULES.map((r) => YAML.stringify(r)).join("---\n"));
     const compiled = compileOrRejected(paths, "紛らわしい名前のルール");
     if (compiled === null) return;
-    assert.ok(compiled.rules.some((r) => r.id === "zz-packs"), "足したルールが有効になっていない（準備の失敗）");
+    // 言語の名前が ast-grep の言語でないもの（rules・packs）は、ast-grep を起動できる環境では compile が読めないルールとして外し、
+    // 起動できない環境（攻撃の実行環境など）では外さない。どちらでも有効なまま残る紛らわしい名前で確かめる
+    assert.ok(compiled.rules.some((r) => r.id === "sgconfig"), "足したルールが有効になっていない（準備の失敗）");
     assert.deepEqual(isolationProblems(paths, compiled), [], "副スタイルのルールが、ほかのパックの設定に紛れ込んだ");
   }),
 );
