@@ -24,6 +24,24 @@ export interface IngestStore {
   ingest(repo: RepositoryRow, event: EventRow, allows: AllowRow[]): Promise<boolean>;
 }
 
+/** GitHub で登録した利用者（profiles の1行）。値はログインのコールバックが、Supabase Auth の GitHub の identity から作る */
+export interface ProfileRecord {
+  /** auth.users の id */
+  userId: string;
+  githubId: number;
+  githubLogin: string;
+  displayName: string | null;
+  avatarUrl: string | null;
+}
+
+export interface ProfileStore {
+  /**
+   * profiles を作るか更新する（upsert_profile。1つのトランザクション）。新しく作ったら true（サインアップ）、更新なら false。
+   * 同じ GitHub ID の別の行があるなど、入れられなければ StoreError。
+   */
+  upsertProfile(profile: ProfileRecord): Promise<boolean>;
+}
+
 export interface BillingStore {
   /**
    * Stripe のイベントの記録と、プランの反映を1つのトランザクションで行う（change が null なら記録だけ）。

@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "nextId": 2,
+  "attacks": [
+    {
+      "id": "ATK-0001",
+      "title": "/auth/refresh の next でほかのオリジンへのリダイレクト",
+      "category": "auth",
+      "language": "typescript",
+      "testFile": ".torus/attacks/tests/ATK-0001-open-redirect-refresh-next.test.ts",
+      "targets": [
+        "cloud/dashboard/lib/auth/flow.ts"
+      ],
+      "scenario": "ログイン中の利用者に /auth/refresh?next=%2F.%2F%2F（攻撃者のホスト）%2Fphish を踏ませる。safeNextPath は生の文字列で // を断るが、ドット区間を畳んだ後の pathname（//攻撃者のホスト/phish）は確かめない。handleRefresh はそれを new URL(path, APP_URL) で解決し、303 で攻撃者のホストへ送る",
+      "fix": "safeNextPath で、正規化の後の pathname が // で始まれば / にする（出力をもう一度 safeNextPath に通して同じ値になるかを確かめる）。あわせて handlers.ts の redirectTo で、解決した URL の origin が appOrigin と同じかを確かめ、違えば / にする",
+      "status": "registered",
+      "rounds": 0,
+      "regressed": false,
+      "testSha256": "f10b79b9d2db77dfed2df91e6ceba78a0718e4303efe1f0ae3254bad85d84193",
+      "createdAt": "2026-12-09T12:07:51.344Z",
+      "lastRun": null,
+      "waived": null
+    }
+  ]
+}

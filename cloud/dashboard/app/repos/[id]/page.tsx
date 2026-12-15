@@ -1,14 +1,18 @@
 // 未検証（型検査も実行もしていない）。リポジトリごとの違反の推移と、torus-allow の一覧だけ。
-// 利用者の Supabase アクセストークンが Cookie `sb-access-token` にある前提（ログイン画面は未実装）。
-import { cookies } from "next/headers";
-import { handleAllows, handleTrend, parseUserJwt } from "@/lib/repo-api.ts";
-import { checkSupabaseEnv } from "@/lib/config.ts";
-import { queryAsUser } from "@/lib/supabase.ts";
+// ログインを求め（Cookie のセッションを毎回 Supabase Auth に確かめる）、組織のメンバーでなければ 404（repository_role）。
+// 読み取りは利用者の JWT で行う（RLS も効く）。
+import { notFound } from "next/navigation";
+import { requireSignedIn } from "@/app/_lib/page-auth.ts";
+import { checkAuthEnv } from "@/lib/config.ts";
+import { newContext } from "@/lib/log.ts";
+import { checkRepoAccess, handleAllows, handleTrend } from "@/lib/repo-api.ts";
+import { queryAsUser, repositoryRoleAsUser } from "@/lib/supabase.ts";
 import type { Trend } from "@/lib/trend.ts";
 
 export const dynamic = "force-dynamic";
 
-const supabase = checkSupabaseEnv(process.env);
+// 起動時（モジュールの読み込み時）に1度だけ検証する
+const auth = checkAuthEnv(process.env);
 
 interface AllowItem {
   principle: string;
@@ -18,16 +22,23 @@ interface AllowItem {
   reason: string | null;
 }
 
+/** 本人（Supabase Auth）→ 権限（組織のメンバーか）→ 読み取り（RLS）の順に、毎回確かめる。どこかで断れば中身は出さない */
 export default async function RepoPage({ params }: { params: Promise<{ id: string }> }): Promise<React.JSX.Element> {
   const { id } = await params;
-  const token = (await cookies()).get("sb-access-token")?.value;
-  const jwt = parseUserJwt(token ? `Bearer ${token}` : null);
-  if (jwt === null) return <main>ログインが必要です。</main>;
-
-  const config = supabase.config;
+  const config = auth.config;
   if (config === null) return <main>Not configured.</main>;
-  const query = (path: string) => queryAsUser(config, jwt, path);
-  const [trendResult, allowsResult] = await Promise.all([handleTrend(query, id), handleAllows(query, id)]);
+  const session = await requireSignedIn(config, `/repos/${encodeURIComponent(id)}`);
+  if (session === null) return <main>読み込めませんでした。</main>;
+
+  const jwt = session.accessToken;
+  const ctx = newContext();
+  const access = await checkRepoAccess((repoId) => repositoryRoleAsUser(config.supabase, jwt, repoId), id, ctx);
+  // 形の違う ID・メンバーでない・リポジトリがない、は区別せずに見つからない扱い（有無を明かさない）
+  if (!access.ok && access.result.status !== 503) notFound();
+  if (!access.ok) return <main>読み込めませんでした。</main>;
+
+  const query = (path: string) => queryAsUser(config.supabase, jwt, path);
+  const [trendResult, allowsResult] = await Promise.all([handleTrend(query, id, ctx), handleAllows(query, id, ctx)]);
   if (trendResult.status !== 200 || allowsResult.status !== 200) return <main>読み込めませんでした。</main>;
 
   const trend = trendResult.body as unknown as Trend;

@@ -2,7 +2,15 @@
 // supabase-js には依存せず、fetch だけで書く（未検証。実際の Supabase に対しては試していない）。
 import type { AllowRow, EventRow, RepositoryRow } from "./event-row.ts";
 import type { SubscriptionChange } from "./stripe-plan.ts";
-import { StoreError, type ApiKeyRecord, type BillingStore, type IngestStore, type OrgRecord } from "./store.ts";
+import {
+  StoreError,
+  type ApiKeyRecord,
+  type BillingStore,
+  type IngestStore,
+  type OrgRecord,
+  type ProfileRecord,
+  type ProfileStore,
+} from "./store.ts";
 
 export const REQUEST_TIMEOUT_MS = 5000;
 
@@ -31,7 +39,7 @@ function rows(v: unknown): Record<string, unknown>[] {
 }
 
 /** サービスロールで読み書きする実装（RLS をバイパスするので、呼び出し側が認証・認可を済ませてから使う） */
-export class SupabaseStore implements IngestStore, BillingStore {
+export class SupabaseStore implements IngestStore, BillingStore, ProfileStore {
   private readonly config: SupabaseConfig;
   private readonly doFetch: Fetch;
 
@@ -77,6 +85,29 @@ export class SupabaseStore implements IngestStore, BillingStore {
     const body = { p_event_id: eventId, p_type: eventType, p_created: created, p_change: change };
     return (await this.post("rpc/apply_stripe_event", body)) === true;
   }
+
+  async upsertProfile(profile: ProfileRecord): Promise<boolean> {
+    const body = {
+      p_profile: {
+        id: profile.userId,
+        github_id: profile.githubId,
+        github_login: profile.githubLogin,
+        display_name: profile.displayName,
+        avatar_url: profile.avatarUrl,
+      },
+    };
+    return (await this.post("rpc/upsert_profile", body)) === true;
+  }
+}
+
+/** 利用者の JWT で、そのリポジトリでの自分の役割を聞く（repository_role。メンバーでなければ・リポジトリがなければ null） */
+export async function repositoryRoleAsUser(config: SupabaseConfig, jwt: string, repoId: string, doFetch: Fetch = fetch): Promise<string | null> {
+  const result = await call(doFetch, `${config.url}/rest/v1/rpc/repository_role`, {
+    method: "POST",
+    headers: { apikey: config.anonKey, Authorization: `Bearer ${jwt}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ p_repo: repoId }),
+  });
+  return typeof result === "string" ? result : null;
 }
 
 /** 利用者の JWT で読む（RLS が効く。自分の組織の行だけ返る）。パスは呼び出し側が固定の形で組む */
