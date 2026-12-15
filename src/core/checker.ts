@@ -1,13 +1,17 @@
-import { spawnSync } from "node:child_process";
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { fingerprintOf } from "./fingerprint.ts";
 import { git } from "./git.ts";
 import { t } from "./i18n.ts";
 import { matchesAny, matchesGlob } from "./glob.ts";
-import type { Severity } from "./packs.ts";
-import { languageOf, PLUGIN_ROOT, relativeToRoot, type Language, type ProjectPaths } from "./paths.ts";
+import { SEVERITIES, type Severity } from "./packs.ts";
+import { BUILD_OUTPUT_MARKERS, parseScanOutput, runAstGrep, scanFailure, type RawMatch } from "./scan.ts";
+import { isOneOf } from "./shape.ts";
+import { languageOf, relativeToRoot, type Language, type ProjectPaths } from "./paths.ts";
 import type { Compiled } from "./resolve.ts";
+
+/** 既存の取り込み先（scripts/test-rules.ts など）のために、ここからも出す */
+export { astGrepBin } from "./scan.ts";
 
 export interface Finding {
   ruleId: string;
@@ -40,7 +44,17 @@ export interface CheckOptions {
   paths?: string[];
   diffBase?: string;
   snapshot?: Snapshot;
+  /** ast-grep を待つ上限（ミリ秒）。超えたら止め、検査できなかったことを errors に入れる */
+  timeoutMs?: number;
 }
+
+/** 検査を待つ既定の上限（プロジェクト全体の検査でも終わる長さ） */
+export const DEFAULT_CHECK_TIMEOUT_MS = 10 * 60 * 1000;
+/**
+ * フックの中の検査を待つ上限。hooks.json の上限（PreToolUse 20 秒、PostToolUse 30 秒）より短くし、
+ * Claude Code に打ち切られる前に「検査できなかった」と知らせる余裕を残す
+ */
+export const HOOK_CHECK_TIMEOUT_MS = 15 * 1000;
 export interface CheckResult {
   findings: Finding[];
   waived: Waiver[];
@@ -53,29 +67,11 @@ export interface CheckResult {
 }
 
 const SEVERITY_ORDER: Record<string, number> = { error: 0, warning: 1, info: 2, hint: 3 };
-// *.min.js は圧縮して生成したもの
-const EXCLUDE_GLOBS = [
-  ...["node_modules", ".git", "dist", "build", ".venv", "venv", "__pycache__", ".torus"].map((d) => `!**/${d}/**`),
-  "!**/*.min.js",
-];
 const EXCLUDED_DIR_RE = /(^|\/)(node_modules|\.git|dist|build|\.venv|venv|__pycache__|\.torus)\//;
 const GENERATED_FILE_RE = /\.min\.js$/;
-/**
- * ビルドの出力（Rust・Java の target）と、複製した依存（Go の vendor）。隣に目印のファイルがあるときだけ外す
- * （同じ名前のディレクトリに置いた自前のコードは、必須の検査ごと外れないようにする）
- */
-const BUILD_OUTPUT_MARKERS = new Map([
-  ["target", ["Cargo.toml", "pom.xml", "build.gradle", "build.gradle.kts"]],
-  ["vendor", ["go.mod"]],
-]);
 
 const ID_RE = "[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*";
 const ALLOW_RE = new RegExp(`torus-allow\\s+(${ID_RE}(?:\\s*,\\s*${ID_RE})*)(?:\\s*[:：]\\s*(.*))?`);
-
-export function astGrepBin(): string {
-  const local = path.join(PLUGIN_ROOT, "node_modules", ".bin", "ast-grep");
-  return fs.existsSync(local) ? local : "ast-grep";
-}
 
 /** git diff -U0 の出力から、新しい側で変えた行の範囲を取り出す（削除だけの塊は含めない） */
 export function rangesFromDiff(diff: string): [number, number][] {
@@ -112,24 +108,6 @@ export function diffFingerprints(before: string[], after: Finding[]): Finding[] 
   return added;
 }
 
-interface RawMatch {
-  ruleId: string;
-  severity?: string;
-  message?: string;
-  note?: string;
-  file: string;
-  text: string;
-  range: { start: { line: number; column: number }; end: { line: number } };
-  metadata?: { principle?: string };
-}
-
-function fingerprintOf(ruleId: string, text: string): string {
-  return crypto
-    .createHash("sha1")
-    .update(ruleId + "\0" + text.replace(/\s+/g, " ").trim())
-    .digest("hex")
-    .slice(0, 12);
-}
 
 function compareFindings(a: Finding, b: Finding): number {
   return (
@@ -157,13 +135,6 @@ function inBuildOutput(root: string, relFile: string, cache: Map<string, boolean
     if (hit) return true;
   }
   return false;
-}
-
-/** プロジェクト直下のビルドの出力・依存は、ast-grep に読ませない（入れ子のものは結果から除く） */
-function buildOutputGlobs(root: string): string[] {
-  return [...BUILD_OUTPUT_MARKERS]
-    .filter(([, markers]) => markers.some((m) => fs.existsSync(path.join(root, m))))
-    .map(([dir]) => `!${dir}/**`);
 }
 
 /**
@@ -222,108 +193,106 @@ function keepChangedLines(found: Finding[], rangesOf: ((file: string) => LineRan
   });
 }
 
-/** ast-grep で検査し、除外・差分での絞り込み・torus-allow の例外を適用した結果を返す */
-export function check(paths: ProjectPaths, compiled: Compiled, opts: CheckOptions = {}): CheckResult {
-  const result = emptyResult();
-  const root = paths.root;
-  // 中身を読む場所。ふだんはプロジェクトそのもの、snapshot のときは書き出した先
-  const sourceDir = opts.snapshot?.dir ?? root;
-  const targets: string[] = [];
-  const kinds = new Set<Language | "dir">();
-  let wholeProject = true;
-  if (opts.paths && opts.paths.length > 0) {
-    wholeProject = false;
-    for (const p of opts.paths) {
-      const abs = path.resolve(sourceDir, p);
-      const rel = relativeToRoot(sourceDir, abs);
-      if (rel === null || !fs.existsSync(abs)) continue;
-      const kind = fs.statSync(abs).isFile() ? languageOf(abs) : "dir";
-      if (!kind) continue;
-      const target = rel === "" ? "." : rel;
-      if (!targets.includes(target)) targets.push(target);
-      kinds.add(kind);
-    }
-    if (targets.length === 0) return result;
-  }
-  const sgconfig = sgconfigFor(compiled, kinds);
-  // その言語のルールがひとつもなければ（古い版のパックの .rs など）、ast-grep を動かさない
-  if (sgconfig === null) return result;
+/** 検査する対象（検査した中身の場所からの相対パス）と、その種類（言語かディレクトリ） */
+interface ScanTargets {
+  targets: string[];
+  kinds: Set<Language | "dir">;
+  /** パスを指定しなかった（プロジェクト全体を見る） */
+  wholeProject: boolean;
+}
 
-  const args = ["scan", "-c", sgconfig, "--json=stream", "--include-metadata", "--inspect", "summary"];
-  for (const g of [...EXCLUDE_GLOBS, ...buildOutputGlobs(root)]) args.push("--globs", g);
-  // -- の後ろに置き、- で始まる名前のファイルをオプションとして読ませない
-  if (targets.length > 0) args.push("--", ...targets);
-  const run = spawnSync(astGrepBin(), args, { cwd: sourceDir, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
-  if (run.error) {
-    result.errors.push(t("checker.err.spawn", { message: run.error.message }));
-    return result;
+/** 指定されたパスのうち、検査できるもの（中身の場所の内側にあり、検査できる言語のファイルかディレクトリ）を選ぶ */
+function scanTargets(sourceDir: string, paths: string[] | undefined): ScanTargets {
+  const scope: ScanTargets = { targets: [], kinds: new Set(), wholeProject: !paths || paths.length === 0 };
+  for (const p of paths ?? []) {
+    const abs = path.resolve(sourceDir, p);
+    const rel = relativeToRoot(sourceDir, abs);
+    if (rel === null || !fs.existsSync(abs)) continue;
+    const kind = fs.statSync(abs).isFile() ? languageOf(abs) : "dir";
+    if (!kind) continue;
+    const target = rel === "" ? "." : rel;
+    if (!scope.targets.includes(target)) scope.targets.push(target);
+    scope.kinds.add(kind);
   }
-  if (run.status !== 0 && run.status !== 1) {
-    result.errors.push(t("checker.err.failed", { status: String(run.status), stderr: (run.stderr ?? "").trim() }));
-    return result;
-  }
-  const scanned = /scannedFileCount=(\d+)/.exec(run.stderr ?? "");
-  result.filesScanned = scanned ? Number(scanned[1]) : wholeProject ? 0 : targets.length;
+  return scope;
+}
 
-  const ruleById = new Map(compiled.rules.map((r) => [r.id, r]));
-  const profile = compiled.profile;
+/** 読んだファイルの数（ast-grep の統計から。統計がなければ指定した数、プロジェクト全体なら 0） */
+function filesScannedOf(stderr: string, scope: ScanTargets): number {
+  const scanned = /scannedFileCount=(\d+)/.exec(stderr);
+  if (scanned) return Number(scanned[1]);
+  return scope.wholeProject ? 0 : scope.targets.length;
+}
+
+type CompiledRule = Compiled["rules"][number];
+
+/** 指摘に見せるコードの断片の長さの上限 */
+const SNIPPET_MAX_LENGTH = 120;
+
+function findingOf(raw: RawMatch, rule: CompiledRule, where: { ruleId: string; principle: string; file: string }): Finding {
+  return {
+    ruleId: where.ruleId,
+    principle: where.principle,
+    severity: isOneOf(raw.severity, SEVERITIES) ? raw.severity : rule.severity,
+    blocking: rule.blocking,
+    file: where.file,
+    line: raw.range.start.line + 1,
+    endLine: raw.range.end.line + 1,
+    column: raw.range.start.column + 1,
+    message: raw.message ?? rule.message,
+    note: raw.note ?? rule.note,
+    snippet: raw.text.split("\n")[0].trim().slice(0, SNIPPET_MAX_LENGTH),
+    fingerprint: fingerprintOf(where.ruleId, raw.text),
+  };
+}
+
+/** 指摘を作るときに使う、検査の設定と場所 */
+interface FindingContext {
+  root: string;
+  sourceDir: string;
+  compiled: Compiled;
+}
+
+/** ast-grep の出力を指摘にする。除外するパス・生成物・ビルドの出力と、パスごとに無効にした原則に当たるものは除く */
+function toFindings(matches: RawMatch[], ctx: FindingContext): Finding[] {
+  const ruleById = new Map(ctx.compiled.rules.map((r) => [r.id, r]));
+  const profile = ctx.compiled.profile;
   const buildOutputCache = new Map<string, boolean>();
   const found: Finding[] = [];
-  for (const line of run.stdout.split("\n")) {
-    if (!line.trim()) continue;
-    let raw: RawMatch;
-    try {
-      raw = JSON.parse(line) as RawMatch;
-    } catch {
-      continue;
-    }
+  for (const raw of matches) {
     // .tsx と JavaScript には、TypeScript のルールを複製した __tsx が当たる
     const ruleId = raw.ruleId.replace(/__tsx$/, "");
     const rule = ruleById.get(ruleId);
     if (!rule) continue;
-    const file = relativeToRoot(sourceDir, path.resolve(sourceDir, raw.file));
+    const file = relativeToRoot(ctx.sourceDir, path.resolve(ctx.sourceDir, raw.file));
     if (file === null || EXCLUDED_DIR_RE.test(file + "/") || GENERATED_FILE_RE.test(file)) continue;
-    if (inBuildOutput(root, file, buildOutputCache)) continue;
+    if (inBuildOutput(ctx.root, file, buildOutputCache)) continue;
     const principle = raw.metadata?.principle ?? rule.principle;
     if (matchesAny(file, profile.exclude_paths) || matchesAny(file, rule.excludePaths)) continue;
     const overridden = Object.entries(profile.overrides.paths).some(
       ([glob, v]) => matchesGlob(file, glob) && v.disable.includes(principle),
     );
     if (overridden) continue;
-    found.push({
-      ruleId,
-      principle,
-      severity: (raw.severity ?? rule.severity) as Severity,
-      blocking: rule.blocking,
-      file,
-      line: raw.range.start.line + 1,
-      endLine: raw.range.end.line + 1,
-      column: raw.range.start.column + 1,
-      message: raw.message ?? rule.message,
-      note: raw.note ?? rule.note,
-      snippet: raw.text.split("\n")[0].trim().slice(0, 120),
-      fingerprint: fingerprintOf(ruleId, raw.text),
-    });
+    found.push(findingOf(raw, rule, { ruleId, principle, file }));
   }
+  return found;
+}
 
-  const kept = found.length > 0 ? keepChangedLines(found, changedLinesSource(root, opts, result)) : found;
+/** ファイルの行。読めなければ空にする（例外の torus-allow を読めないので、指摘はそのまま残る＝見逃しにはならない） */
+function readLines(file: string): string[] {
+  try {
+    return fs.readFileSync(file, "utf8").split(/\r?\n/);
+  } catch {
+    return [];
+  }
+}
 
-  // torus-allow も、検査した中身（snapshot なら書き出した先）から読む
+/** torus-allow の例外を当てはめ、結果に振り分ける。例外は検査した中身（snapshot なら書き出した先）から読む */
+function applyAllows(kept: Finding[], sourceDir: string, result: CheckResult): void {
   const linesByFile = new Map<string, string[]>();
-  const linesOf = (file: string): string[] => {
-    let lines = linesByFile.get(file);
-    if (!lines) {
-      try {
-        lines = fs.readFileSync(path.join(sourceDir, file), "utf8").split(/\r?\n/);
-      } catch {
-        lines = [];
-      }
-      linesByFile.set(file, lines);
-    }
-    return lines;
-  };
   for (const f of kept) {
-    const verdict = allowFor(linesOf(f.file), f);
+    if (!linesByFile.has(f.file)) linesByFile.set(f.file, readLines(path.join(sourceDir, f.file)));
+    const verdict = allowFor(linesByFile.get(f.file) ?? [], f);
     if (verdict.kind === "waived") {
       result.waived.push({ finding: f, reason: verdict.reason });
       continue;
@@ -334,5 +303,33 @@ export function check(paths: ProjectPaths, compiled: Compiled, opts: CheckOption
   result.findings.sort(compareFindings);
   result.invalidAllows.sort(compareFindings);
   result.waived.sort((a, b) => compareFindings(a.finding, b.finding));
+}
+
+/** ast-grep で検査し、除外・差分での絞り込み・torus-allow の例外を適用した結果を返す */
+export function check(paths: ProjectPaths, compiled: Compiled, opts: CheckOptions = {}): CheckResult {
+  const result = emptyResult();
+  const root = paths.root;
+  // 中身を読む場所。ふだんはプロジェクトそのもの、snapshot のときは書き出した先
+  const sourceDir = opts.snapshot?.dir ?? root;
+  const scope = scanTargets(sourceDir, opts.paths);
+  if (!scope.wholeProject && scope.targets.length === 0) return result;
+  const sgconfig = sgconfigFor(compiled, scope.kinds);
+  // その言語のルールがひとつもなければ（古い版のパックの .rs など）、ast-grep を動かさない
+  if (sgconfig === null) return result;
+
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_CHECK_TIMEOUT_MS;
+  const run = runAstGrep({ sgconfig, root, sourceDir, targets: scope.targets, timeoutMs });
+  const failure = scanFailure(run, timeoutMs);
+  if (failure !== null) {
+    result.errors.push(failure);
+    return result;
+  }
+  result.filesScanned = filesScannedOf(run.stderr ?? "", scope);
+  const output = parseScanOutput(run.stdout);
+  // 読めなかった行の指摘は確かめられていないので、違反がないとは言えない
+  if (output.unreadable > 0) result.errors.push(t("checker.err.unreadable", { count: String(output.unreadable) }));
+  const found = toFindings(output.matches, { root, sourceDir, compiled });
+  const kept = found.length > 0 ? keepChangedLines(found, changedLinesSource(root, opts, result)) : found;
+  applyAllows(kept, sourceDir, result);
   return result;
 }

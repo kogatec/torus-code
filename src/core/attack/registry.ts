@@ -61,6 +61,7 @@ function ordered(a: AttackEntry): Record<string, unknown> {
     rounds: a.rounds,
     regressed: a.regressed,
     ...(a.wasDemonstrated ? { wasDemonstrated: true } : {}),
+    ...(a.unprovenReplacement ? { unprovenReplacement: true } : {}),
     ...(a.testSha256 ? { testSha256: a.testSha256 } : {}),
     createdAt: a.createdAt,
     lastRun: a.lastRun && { at: a.lastRun.at, outcome: a.lastRun.outcome, reason: a.lastRun.reason, ms: a.lastRun.ms },
@@ -98,12 +99,15 @@ export function transition(entry: AttackEntry, run: TransitionInput): AttackEntr
   const known = was === "demonstrated" || was === "fixed" || entry.wasDemonstrated === true;
 
   if (run.outcome === "exploited") {
-    if (was === "demonstrated") return { ...next, rounds: entry.rounds + 1 };
+    // 置き換えたテストも破れた：同じ穴を確かめていると分かったので、以後は防御で fixed に進めてよい
+    if (was === "demonstrated") return { ...next, rounds: entry.rounds + 1, unprovenReplacement: undefined };
     // 実証のあと判定できなかった攻撃は、数え直さない。修正済みだった攻撃が破られたら回帰
     const rounds = was === "inconclusive" ? entry.rounds : 0;
-    return { ...next, status: "demonstrated", rounds, regressed: was === "fixed" || entry.regressed, wasDemonstrated: undefined };
+    return { ...next, status: "demonstrated", rounds, regressed: was === "fixed" || entry.regressed, wasDemonstrated: undefined, unprovenReplacement: undefined };
   }
   if (run.outcome === "defended") {
+    // 置き換えたテストが一度も破れていないなら、本当に同じ穴を確かめているか分からないので、状態を変えない
+    if (entry.unprovenReplacement) return { ...next, lastRun: { ...lastRun, reason: "replaced-never-failed" } };
     if (known) return { ...next, status: "fixed", wasDemonstrated: undefined };
     // 一度も失敗を見ていない攻撃は、本当に効くか分からない
     return { ...next, status: "inconclusive", lastRun: { ...lastRun, reason: "never-failed" } };

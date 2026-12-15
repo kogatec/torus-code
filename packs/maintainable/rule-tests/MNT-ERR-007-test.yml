@@ -10,9 +10,12 @@ id: mnt-err-007-ts-message-compare
 valid:
   - if (err instanceof NotFoundError) { return null; }
   - if (err.code === "ENOENT") { return null; }
+  - 'if (typeof text.message === "string") config.message = text.message;'
+  - 'if ("string" !== typeof e.message) { return; }'
 invalid:
   - if (err.message === "Not Found") { return null; }
   - if (e.message.includes("timeout")) { retry(); }
+  - 'if (err.message !== "timeout" && typeof err.code === "string") { retry(); }'
 ---
 id: mnt-err-007-py-str-compare
 valid:

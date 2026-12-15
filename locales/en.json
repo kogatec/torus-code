@@ -197,6 +197,26 @@
     "Reason: {reason}",
     "Run `torus status` to check, and fix .torus/profile.yaml or whatever is broken. Until it is fixed, files you write are not checked."
   ],
+  "hook.checkFailed": [
+    "[Torus Code] {file} could not be checked. Violations in this file have not been checked (and nothing was blocked).",
+    "Reason: {reason}",
+    "Tell the user, and check it with `torus check {file}`."
+  ],
+  "hook.checkFailedUser": "[Torus Code] {file} could not be checked. Files written in this session may not have been checked for violations. Reason: {reason}",
+  "hook.stopCheckFailed": "[Torus Code] The check at the end of the session could not run to the end ({list}). It has not been confirmed that no violations remain. The reason is in .torus/cache/hook-errors.log.",
+  "hook.cacheGuard": "[Torus Code] {file} is a record that Torus Code creates (compiled settings, session state), so it cannot be changed with Write or Edit. To change the settings, edit .torus/profile.yaml or use torus style set.",
+  "hook.stopUnchecked": [
+    "[Torus Code] In files with edits that could not be checked, the lines changed since the work started contain violations of mandatory principles. Fix them before you finish:",
+    "{list}"
+  ],
+  "hook.stopUnverified": "This is not a git repository, so the files with edits that could not be checked ({list}) could not be compared with the state at the start of the work",
+  "hook.stopOutOfTime": "The deadline for the check at the end of the session passed, so the remaining files were not checked",
+  "hook.crashed": [
+    "[Torus Code] The hook failed partway through, so this edit has not been checked (and nothing was blocked).",
+    "Reason: {reason}",
+    "Tell the user, and check it with `torus check`."
+  ],
+  "hook.crashedUser": "[Torus Code] The hook failed partway through, so the check could not run. It has not been confirmed that there are no violations. Reason: {reason}",
   "task.name.bugfix": "Bug fix",
   "task.name.refactor": "Refactoring",
   "task.name.new": "New development",
@@ -296,6 +316,8 @@
   "checker.note.notGit": "This is not a git repository, so the results were not narrowed down by diff",
   "checker.err.spawn": "Could not run ast-grep: {message}",
   "checker.err.failed": "ast-grep failed (exit code {status}): {stderr}",
+  "checker.err.timeout": "ast-grep did not finish within {seconds} seconds, so it was stopped",
+  "checker.err.unreadable": "{count} lines of ast-grep output could not be read (findings on those lines were not checked)",
   "staged.err.notGit": "This is not a git repository, so the staged content cannot be checked",
   "staged.err.unreadable": "Could not read the staged content: {list}",
   "resolve.err.dupPack": "Pack {id} was chosen more than once",
@@ -504,6 +526,7 @@
   "attack.reason.tampered": "Files other than the test changed during the run",
   "attack.reason.budget": "Not run because the overall time limit was exceeded",
   "attack.reason.never-failed": "It has never failed. Confirm that it really fails against the current code",
+  "attack.reason.replaced-never-failed": "The replacement test has never failed yet. It is not known whether it checks the same hole, so the attack was not marked as fixed",
   "attack.reason.runner-unsupported": "Running this language is not supported yet (rust, go, java)",
   "attack.category.auth": "authentication and authorization",
   "attack.category.payment": "payments and billing",

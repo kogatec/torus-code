@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { FINGERPRINT_VERSION } from "./fingerprint.ts";
 import { writeFileAtomic, type ProjectPaths } from "./paths.ts";
 
 /** 同じ違反でこの回数を超えて止めたら、以後は止めない（blockedCounts と比べる） */
@@ -17,6 +18,8 @@ export interface FileState {
   blockedCounts: Record<string, number>;
   changedLines: number;
   contextShown: boolean;
+  /** 指紋の作り方の版（fingerprint.ts の FINGERPRINT_VERSION。古い版の記録にはない） */
+  fingerprintVersion?: number;
 }
 export interface SessionMeta {
   reviewRequested: boolean;
@@ -32,6 +35,12 @@ export interface SessionMeta {
   baseHead?: string | null;
   /** Edit・Write を通さずに入った違反のうち、終了時に知らせたものの指紋（同じ違反で止めるのは1回だけ） */
   outsideNotified: string[];
+  /** このセッションで、編集の検査ができなかったことを本人に知らせたか（知らせるのは1回だけ。古い版の記録にはない） */
+  checkFailureShown: boolean;
+  /** このセッションで、終了時の検査ができなかったことを本人に知らせたか（知らせるのは1回だけ。古い版の記録にはない） */
+  stopFailureShown: boolean;
+  /** 編集の検査ができなかったファイル。書く前の基準を信じられないので、終了時に基準のコミットからの変更行で検査する */
+  uncheckedFiles: string[];
   createdAt: string;
 }
 
@@ -44,8 +53,9 @@ function sessionDir(paths: ProjectPaths, sessionId: string): string {
   return path.join(paths.sessionsDir, safeSessionId(sessionId));
 }
 
+/** ファイルごとの状態の置き場所（ファイル名は、パスのハッシュ。古い版の記録は fingerprintVersion で読み分ける） */
 function stateFile(paths: ProjectPaths, sessionId: string, relFile: string): string {
-  const key = crypto.createHash("sha1").update(relFile).digest("hex").slice(0, 16);
+  const key = crypto.createHash("sha256").update(relFile).digest("hex").slice(0, 16);
   return path.join(sessionDir(paths, sessionId), "files", `${key}.json`);
 }
 
@@ -57,15 +67,22 @@ function readJson<T>(file: string): T | null {
   }
 }
 
+/** 今の指紋の作り方で書いた記録だけを使う（古い版の記録は、ないものとして扱う） */
+function currentVersion(state: FileState | null): FileState | null {
+  return state !== null && state.fingerprintVersion === FINGERPRINT_VERSION ? state : null;
+}
+
+/** このセッションでの、ファイルの状態（なければ・古い版の記録なら null） */
 export function readFileState(paths: ProjectPaths, sessionId: string, relFile: string): FileState | null {
-  return readJson<FileState>(stateFile(paths, sessionId, relFile));
+  return currentVersion(readJson<FileState>(stateFile(paths, sessionId, relFile)));
 }
 
 export function writeFileState(paths: ProjectPaths, sessionId: string, state: FileState): void {
   writeFileAtomic(stateFile(paths, sessionId, state.file), JSON.stringify(state));
 }
 
-export function listFileStates(paths: ProjectPaths, sessionId: string): FileState[] {
+/** このセッションのファイルの記録をすべて読む（読めないものは飛ばす。版は問わない） */
+function readAllStates(paths: ProjectPaths, sessionId: string): FileState[] {
   const dir = path.join(sessionDir(paths, sessionId), "files");
   if (!fs.existsSync(dir)) return [];
   const states: FileState[] = [];
@@ -76,11 +93,33 @@ export function listFileStates(paths: ProjectPaths, sessionId: string): FileStat
   return states;
 }
 
+/** このセッションのファイルの記録（今の指紋の作り方で書いたものだけ） */
+export function listFileStates(paths: ProjectPaths, sessionId: string): FileState[] {
+  return readAllStates(paths, sessionId).filter((s) => currentVersion(s) !== null);
+}
+
+/** 版の違う記録しかないかもしれないファイル（その記録の基準は使えないので、終了時に基準のコミットと比べる） */
+export function staleStateFiles(paths: ProjectPaths, sessionId: string): string[] {
+  const stale = readAllStates(paths, sessionId).filter((s) => currentVersion(s) === null && typeof s.file === "string");
+  return [...new Set(stale.map((s) => s.file))].sort();
+}
+
 /** セッションの記録（レビューを頼んだか、方針を渡したか）。なければ既定値 */
 export function readMeta(paths: ProjectPaths, sessionId: string): SessionMeta {
   const stored = readJson<Partial<SessionMeta>>(path.join(sessionDir(paths, sessionId), "meta.json"));
   // 古い版が書いた meta には policyShown がないので、既定値の上に重ねる
-  const defaults: SessionMeta = { reviewRequested: false, policyShown: false, attackRequested: false, attackRounds: 0, attackBlocked: {}, outsideNotified: [], createdAt: new Date().toISOString() };
+  const defaults: SessionMeta = {
+    reviewRequested: false,
+    policyShown: false,
+    attackRequested: false,
+    attackRounds: 0,
+    attackBlocked: {},
+    outsideNotified: [],
+    checkFailureShown: false,
+    stopFailureShown: false,
+    uncheckedFiles: [],
+    createdAt: new Date().toISOString(),
+  };
   return { ...defaults, ...(stored ?? {}) };
 }
 

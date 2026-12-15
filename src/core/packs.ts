@@ -3,6 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
 import { currentLang, t, type Lang } from "./i18n.ts";
+import { overlayPack, overlayPrinciple, readLocale } from "./packLocale.ts";
+import { asPlain, isOneOf, isPlain, plainOrUndefined, stringListOrUndefined, stringOrUndefined, type PlainObject } from "./shape.ts";
+
+export { readLocale, type PackLocale } from "./packLocale.ts";
 
 export type Level = "mandatory" | "default" | "advisory";
 export type Severity = "error" | "warning" | "info" | "hint";
@@ -31,7 +35,7 @@ export interface Principle {
 export interface RuleDoc {
   id: string;
   language: string;
-  severity: Severity;
+  severity: RuleSeverity;
   message: string;
   note?: string;
   principle: string;
@@ -69,94 +73,9 @@ function readYaml(file: string): unknown {
 }
 
 function asStringList(v: unknown): string[] {
-  return Array.isArray(v) ? v.map(String) : [];
+  return stringListOrUndefined(v) ?? [];
 }
 
-function isPlain(v: unknown): v is Record<string, any> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-
-const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-
-/** 値の種類（文字列・数値などの葉、リスト、対応表）。翻訳は元と同じ種類のときだけ重ねる */
-function kindOf(v: unknown): string {
-  if (Array.isArray(v)) return "list";
-  if (isPlain(v)) return "map";
-  return typeof v;
-}
-
-/**
- * 翻訳（over）を元（base）に重ねる。対応表は入れ子ごとに深くマージし、リストは同じ番号の要素どうしを重ねる
- * （要素が対応表なら深くマージ、文字列なら置き換え。翻訳のリストが短ければ残りは元のまま、長い分は捨てる。{} は「元のまま」）。
- * 元と値の種類が違う項目（文字列・リスト・対応表）は、その項目の翻訳を無視する。元が「なし」（項目がないことの印）なら訳を使わない
- */
-function mergeLocale(base: unknown, over: unknown): unknown {
-  if (over === undefined || over === null) return base;
-  if (base === undefined) return over;
-  if (kindOf(base) !== kindOf(over)) return base;
-  if (isPlain(base) && isPlain(over)) {
-    const out: Record<string, any> = { ...base };
-    for (const [key, value] of Object.entries(over)) {
-      if (UNSAFE_KEYS.has(key)) continue;
-      out[key] = mergeLocale(base[key], value);
-    }
-    return out;
-  }
-  if (Array.isArray(base) && Array.isArray(over)) return base.map((item, i) => (i < over.length ? mergeLocale(item, over[i]) : item));
-  if (typeof base === "string" && base.trim() === "なし") return base;
-  return over;
-}
-
-/** 翻訳で上書きさせない項目（検査の挙動を決めるもの） */
-const PACK_FIXED = ["id", "version", "tier", "languages", "exclude_paths", "principles"];
-const PRINCIPLE_FIXED = ["id", "version", "level", "styles", "applies_when", "tensions", "evidence"];
-
-/** merged の fixed の項目を、元の値（元になければ取り除く）に戻す */
-function restoreFixed(merged: Record<string, any>, raw: Record<string, any>, fixed: readonly string[]): void {
-  for (const key of fixed) {
-    if (Object.hasOwn(raw, key)) merged[key] = raw[key];
-    else delete merged[key];
-  }
-}
-
-/** 翻訳が対応表でなければ（文字列など）無視する */
-function overlayPack(meta: Record<string, any>, over: unknown): Record<string, any> {
-  if (!isPlain(over)) return meta;
-  const merged = mergeLocale(meta, over) as Record<string, any>;
-  restoreFixed(merged, meta, PACK_FIXED);
-  return merged;
-}
-
-function overlayPrinciple(raw: Record<string, any>, over: unknown): Record<string, any> {
-  if (!isPlain(over) || !isPlain(raw)) return raw;
-  const merged = mergeLocale(raw, over) as Record<string, any>;
-  restoreFixed(merged, raw, PRINCIPLE_FIXED);
-  // 検査のルールの対応づけ（checks.static）は翻訳では変えない
-  if (isPlain(merged.checks)) {
-    merged.checks = { ...merged.checks };
-    if (isPlain(raw.checks) && Object.hasOwn(raw.checks, "static")) merged.checks.static = raw.checks.static;
-    else delete merged.checks.static;
-  }
-  return merged;
-}
-
-export interface PackLocale {
-  pack?: Record<string, any>;
-  principles?: Record<string, any>;
-  rules?: Record<string, any>;
-}
-
-/** パックの翻訳（locales/<lang>.yaml）。日本語が元なので ja では読まない。ない・壊れている・形が違うときは null（日本語のまま使う） */
-export function readLocale(dir: string, lang: Lang): PackLocale | null {
-  if (lang === "ja") return null;
-  const file = path.join(dir, "locales", `${lang}.yaml`);
-  try {
-    const doc = YAML.parse(fs.readFileSync(file, "utf8"));
-    return isPlain(doc) ? doc : null;
-  } catch {
-    return null;
-  }
-}
 
 /** 「なし」は空として扱う（原則ファイルで項目がないことを明示するため） */
 function optionalText(v: unknown): string | undefined {
@@ -165,58 +84,125 @@ function optionalText(v: unknown): string | undefined {
   return t === "" || t === "なし" ? undefined : t;
 }
 
-function loadPrinciple(file: string, locale?: Record<string, any>): Principle {
-  const raw = overlayPrinciple(readYaml(file) as Record<string, any>, locale);
-  if (!raw || typeof raw.id !== "string") throw new Error(t("packs.err.noId", { file }));
-  if (!LEVELS.includes(raw.level)) throw new Error(t("packs.err.badLevel", { file, level: String(raw.level) }));
-  const checks = raw.checks ?? {};
+/** styles の重み（数として読めない項目は捨てる） */
+function numberRecord(v: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [key, value] of Object.entries(asPlain(v))) {
+    const n = Number(value);
+    if (Number.isFinite(n)) out[key] = n;
+  }
+  return out;
+}
+
+/** 文字列の値だけの対応表（パックの verification）。書いていなければ undefined */
+function stringRecord(v: unknown): Record<string, string> | undefined {
+  if (!isPlain(v)) return undefined;
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(v)) {
+    if (typeof value === "string") out[key] = value;
+  }
+  return out;
+}
+
+function appliesWhenOf(v: unknown): Principle["applies_when"] {
+  if (!isPlain(v)) return undefined;
+  return { languages: stringListOrUndefined(v.languages), layers: stringListOrUndefined(v.layers) };
+}
+
+function exampleOf(v: unknown): Principle["example"] {
+  if (!isPlain(v)) return undefined;
+  return { bad: String(v.bad ?? ""), good: String(v.good ?? "") };
+}
+
+/** 原則の緊張関係（どの軸を増やす・減らす向きか）。形の違う項目は捨てる */
+function tensionsOf(v: unknown): NonNullable<Principle["tensions"]> {
+  if (!Array.isArray(v)) return [];
+  const out: NonNullable<Principle["tensions"]> = [];
+  for (const item of v) {
+    if (!isPlain(item) || typeof item.axis !== "string") continue;
+    if (item.direction === "more" || item.direction === "less") out.push({ axis: item.axis, direction: item.direction });
+  }
+  return out;
+}
+
+/** 外部の道具での検査の案内（engine と rule の組）。形の違う項目は捨てる */
+function externalChecksOf(v: unknown): { engine: string; rule: string }[] {
+  if (!Array.isArray(v)) return [];
+  return v.filter(isPlain).map((item) => ({ engine: String(item.engine ?? ""), rule: String(item.rule ?? "") }));
+}
+
+function loadPrinciple(file: string, locale?: PlainObject): Principle {
+  const raw = overlayPrinciple(asPlain(readYaml(file)), locale);
+  if (typeof raw.id !== "string") throw new Error(t("packs.err.noId", { file }));
+  const level = raw.level;
+  if (!isOneOf(level, LEVELS)) throw new Error(t("packs.err.badLevel", { file, level: String(level) }));
+  const checks = asPlain(raw.checks);
   return {
     id: raw.id,
     version: String(raw.version ?? "0.0.0"),
     title: String(raw.title ?? raw.id),
     summary: String(raw.summary ?? raw.title ?? raw.id),
-    level: raw.level,
-    styles: raw.styles ?? {},
-    applies_when: raw.applies_when,
+    level,
+    styles: numberRecord(raw.styles),
+    applies_when: appliesWhenOf(raw.applies_when),
     not_when: asStringList(raw.not_when),
     rationale: String(raw.rationale ?? "").trim(),
     checks: {
       static: asStringList(checks.static),
       review: optionalText(checks.review),
       tests: optionalText(checks.tests),
-      external: Array.isArray(checks.external) ? checks.external : [],
+      external: externalChecksOf(checks.external),
     },
-    example: raw.example,
-    tensions: Array.isArray(raw.tensions) ? raw.tensions : [],
-    evidence: raw.evidence,
+    example: exampleOf(raw.example),
+    tensions: tensionsOf(raw.tensions),
+    evidence: plainOrUndefined(raw.evidence),
   };
 }
 
-function loadRules(rulesDir: string, locale?: Record<string, any>): RuleDoc[] {
+/** ルールの重さとして許す値 */
+export const SEVERITIES: readonly Severity[] = ["error", "warning", "info", "hint"];
+
+/** ルールの重さ。off は ast-grep と同じく「使わない」（compile で外す） */
+export type RuleSeverity = Severity | "off";
+
+/** ルールの重さを読む。書いていない・知らない値は warning */
+function ruleSeverityOf(v: unknown): RuleSeverity {
+  if (v === "off") return "off";
+  return isOneOf(v, SEVERITIES) ? v : "warning";
+}
+
+/** ルールのファイルの1文書を読む。ID のない文書は null（読み飛ばす）。翻訳があれば message・note を差し替える */
+function ruleFromDocument(js: unknown, file: string, locale?: Record<string, PlainObject>): RuleDoc | null {
+  if (!isPlain(js) || typeof js.id !== "string" || !js.id) return null;
+  const config = js;
+  const id = js.id;
+  const text = locale?.[id];
+  const message = stringOrUndefined(text?.message);
+  if (message !== undefined) config.message = message;
+  const note = stringOrUndefined(text?.note);
+  if (note !== undefined) config.note = note;
+  const principle = asPlain(config.metadata).principle;
+  if (typeof principle !== "string") throw new Error(t("packs.err.noMetaPrinciple", { file, id }));
+  return {
+    id,
+    language: String(config.language ?? ""),
+    severity: ruleSeverityOf(config.severity),
+    message: stringOrUndefined(config.message) ?? "",
+    note: stringOrUndefined(config.note),
+    principle,
+    config,
+  };
+}
+
+function loadRules(rulesDir: string, locale?: Record<string, PlainObject>): RuleDoc[] {
   if (!fs.existsSync(rulesDir)) return [];
   const rules: RuleDoc[] = [];
   for (const f of fs.readdirSync(rulesDir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
     const file = path.join(rulesDir, f);
     for (const doc of YAML.parseAllDocuments(fs.readFileSync(file, "utf8"))) {
       if (doc.errors.length) throw new Error(`${file}: ${doc.errors[0].message}`);
-      const config = doc.toJS() as Record<string, any>;
-      if (!config?.id) continue;
-      const text = locale?.[config.id];
-      if (isPlain(text)) {
-        if (typeof text.message === "string") config.message = text.message;
-        if (typeof text.note === "string") config.note = text.note;
-      }
-      const principle = config.metadata?.principle;
-      if (typeof principle !== "string") throw new Error(t("packs.err.noMetaPrinciple", { file, id: config.id }));
-      rules.push({
-        id: config.id,
-        language: config.language,
-        severity: config.severity ?? "warning",
-        message: config.message ?? "",
-        note: config.note,
-        principle,
-        config,
-      });
+      const rule = ruleFromDocument(doc.toJS(), file, locale);
+      if (rule) rules.push(rule);
     }
   }
   return rules;
@@ -225,27 +211,28 @@ function loadRules(rulesDir: string, locale?: Record<string, any>): RuleDoc[] {
 /** dir のパックを読む。原則ファイルの欠け・ID の食い違い・存在しないルールへの参照はエラーにする */
 export function loadPack(dir: string, lang: Lang = currentLang()): Pack {
   const locale = readLocale(dir, lang);
-  const meta = overlayPack(readYaml(path.join(dir, "pack.yaml")) as Record<string, any>, locale?.pack);
-  if (!meta?.id) throw new Error(t("packs.err.noPackId", { dir }));
+  const meta = overlayPack(asPlain(readYaml(path.join(dir, "pack.yaml"))), locale?.pack);
+  const packId = meta.id;
+  if (typeof packId !== "string" || !packId) throw new Error(t("packs.err.noPackId", { dir }));
   const order = asStringList(meta.principles);
   const principles = order.map((id) => {
     const file = path.join(dir, "principles", `${id}.yaml`);
-    if (!fs.existsSync(file)) throw new Error(t("packs.err.noPrincipleFile", { pack: meta.id, id }));
-    const p = loadPrinciple(file, isPlain(locale?.principles) ? locale.principles[id] : undefined);
+    if (!fs.existsSync(file)) throw new Error(t("packs.err.noPrincipleFile", { pack: packId, id }));
+    const p = loadPrinciple(file, locale?.principles?.[id]);
     if (p.id !== id) throw new Error(t("packs.err.idMismatch", { file, id: p.id }));
     return p;
   });
-  const rules = loadRules(path.join(dir, "rules"), isPlain(locale?.rules) ? locale.rules : undefined);
+  const rules = loadRules(path.join(dir, "rules"), locale?.rules);
   const ruleIds = new Set(rules.map((r) => r.id));
   for (const p of principles) {
     for (const r of p.checks.static ?? []) {
-      if (!ruleIds.has(r)) throw new Error(t("packs.err.noRule", { pack: meta.id, id: p.id, rule: r }));
+      if (!ruleIds.has(r)) throw new Error(t("packs.err.noRule", { pack: packId, id: p.id, rule: r }));
     }
   }
   return {
-    id: meta.id,
+    id: packId,
     version: String(meta.version ?? "0.0.0"),
-    name: String(meta.name ?? meta.id),
+    name: String(meta.name ?? packId),
     description: String(meta.description ?? ""),
     values: asStringList(meta.values),
     suited_for: asStringList(meta.suited_for),
@@ -255,7 +242,7 @@ export function loadPack(dir: string, lang: Lang = currentLang()): Pack {
     exclude_paths: asStringList(meta.exclude_paths),
     principles,
     rules,
-    verification: meta.verification,
+    verification: stringRecord(meta.verification),
     dir,
   };
 }

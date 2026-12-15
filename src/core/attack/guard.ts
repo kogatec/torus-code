@@ -21,11 +21,26 @@ export function isProtectedAttackPath(rel: string): boolean {
 }
 
 /**
- * PreToolUse：登録簿・登録済みの攻撃テストへの Write / Edit / MultiEdit / NotebookEdit を拒む（理由つき）。
- * 攻撃テストを書き換えて「防御された」ことにするのを止めるため。ここで守れるのはツール経由の書き換えだけ（Bash は別。README の限界）。
- * 対象でなければ null
+ * Torus Code が作る記録（コンパイル結果のキャッシュ・セッションの状態・ログ）。手で書き換えるものではなく、
+ * 書き換えると検査の対象や基準を偽れる（除外を足す、違反を「前からあった」ことにする）
  */
-export function guardAttackFiles(input: GuardInput, fallbackDir: string): string | null {
+export function isProtectedCachePath(rel: string): boolean {
+  return rel.toLowerCase().startsWith(".torus/cache/");
+}
+
+/** 守る場所なら、拒む理由の文（守らない場所なら null） */
+function guardReason(rel: string): string | null {
+  if (isProtectedAttackPath(rel)) return t("hook.attackGuard", { file: rel });
+  if (isProtectedCachePath(rel)) return t("hook.cacheGuard", { file: rel });
+  return null;
+}
+
+/**
+ * PreToolUse：登録簿・登録済みの攻撃テストと、Torus Code の記録（.torus/cache）への Write / Edit / MultiEdit / NotebookEdit を拒む（理由つき）。
+ * 攻撃テストや記録を書き換えて「防御された」「検査の外」「前からあった」ことにするのを止めるため。
+ * ここで守れるのはツール経由の書き換えだけ（Bash は別。README の限界）。対象でなければ null
+ */
+export function guardProtectedFiles(input: GuardInput, fallbackDir: string): string | null {
   if (typeof input.tool_name !== "string" || !WRITE_TOOLS.has(input.tool_name)) return null;
   const target = input.tool_input?.file_path ?? input.tool_input?.notebook_path;
   if (typeof target !== "string" || target === "") return null;
@@ -33,7 +48,7 @@ export function guardAttackFiles(input: GuardInput, fallbackDir: string): string
   const abs = path.resolve(base, target);
   const root = findProjectRoot(path.dirname(abs));
   const rel = root === null ? null : relativeToRoot(root, abs);
-  if (rel === null || !isProtectedAttackPath(rel)) return null;
-  const reason = t("hook.attackGuard", { file: rel });
+  const reason = rel === null ? null : guardReason(rel);
+  if (reason === null) return null;
   return JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } });
 }

@@ -102,9 +102,15 @@ function pendingCount(attacks: AttackEntry[]): number {
   return attacks.filter((a) => a.lastRun === null && a.status !== "waived").length;
 }
 
-/** 攻撃テストを登録する（`torus attack record ...`）。ID を採番し、ファイルを改名して、登録簿に足す */
-export function attackRecord(paths: ProjectPaths, args: AttackArgs): number {
-  if (disabledNotice()) return EXIT.ok;
+/** 登録できるテスト：確かめた引数と、置き場所の中の本物のファイル */
+interface RecordableTest {
+  valid: { targets: string[]; category: AttackCategory };
+  abs: string;
+  language: Language;
+}
+
+/** 登録する前の確かめ（引数・テストのファイルの置き場所と名前・中身の検査）。通らなければ終了コードを返す */
+function recordableTest(paths: ProjectPaths, args: AttackArgs): RecordableTest | number {
   const valid = validRecordArgs(paths, args);
   if (!valid) {
     err(t("cli.attack.usage"));
@@ -120,7 +126,13 @@ export function attackRecord(paths: ProjectPaths, args: AttackArgs): number {
     err(t("cli.attack.rejected", { reason: issues.map((i) => i.message).join(" / ") }));
     return EXIT.refused;
   }
-  const registry = readRegistry(paths);
+  return { valid, abs: found.abs, language: found.language };
+}
+
+type Registry = ReturnType<typeof readRegistry>;
+
+/** 置き換える攻撃（--replace）を探し、登録の上限を確かめる。登録できなければ終了コードを返す */
+function replacementOrLimit(registry: Registry, args: AttackArgs): { replacing: AttackEntry | undefined } | number {
   const replacing = args.replace ? registry.attacks.find((x) => x.id === args.replace) : undefined;
   if (args.replace && !replacing) {
     err(t("cli.attack.err.id", { id: args.replace }));
@@ -131,35 +143,77 @@ export function attackRecord(paths: ProjectPaths, args: AttackArgs): number {
     err(t("cli.attack.limit", { perRound: ATTACK_LIMITS.maxTestsPerRound, active: ATTACK_LIMITS.maxActive }));
     return EXIT.refused;
   }
-  const id = replacing ? replacing.id : `ATK-${pad(registry.nextId)}`;
-  const renamed = path.join(path.dirname(found.abs), newTestName(id, path.basename(found.abs).replace(/^ATK-\d+[-_]/, "")));
-  const sha = crypto.createHash("sha256").update(fs.readFileSync(found.abs)).digest("hex");
-  fs.renameSync(found.abs, renamed);
-  const testFile = path.relative(fs.realpathSync(paths.root), renamed).split(path.sep).join("/");
-  const expectDefended = args["expect-defended"] === true;
-  const entry: AttackEntry = {
-    id,
+  return { replacing };
+}
+
+/**
+ * 登録したときの状態。置き換えのとき、人が受け入れた（waived の）攻撃は受け入れのまま（人の決定を AI の置き換えで消さない）、
+ * 実証済みで未修正の攻撃は実証済みのまま（通るだけのテストへの差し替えで、実証された穴を消せないように）
+ */
+function initialStatus(args: AttackArgs, replacing: AttackEntry | undefined): AttackEntry["status"] {
+  if (replacing?.status === "waived") return "waived";
+  if (replacing?.status === "demonstrated") return "demonstrated";
+  return args["expect-defended"] === true ? "fixed" : "registered";
+}
+
+/**
+ * 登録簿の1件を作る。置き換えのときは、作成日時・「実証されたことがある」・人が決めた受け入れ（waived）を引き継ぐ
+ * （受け入れは人の決定なので、AI の置き換えで消さない）
+ */
+function newEntry(test: RecordableTest, args: AttackArgs, where: { id: string; testFile: string; sha: string; replacing?: AttackEntry }): AttackEntry {
+  const { replacing } = where;
+  const demonstratedBefore =
+    replacing !== undefined && (replacing.wasDemonstrated || replacing.status === "demonstrated" || replacing.status === "fixed");
+  const accepted = replacing?.status === "waived" ? replacing.waived : null;
+  return {
+    id: where.id,
     title: args.title as string,
-    category: valid.category,
-    language: found.language,
-    testFile,
-    targets: valid.targets,
+    category: test.valid.category,
+    language: test.language,
+    testFile: where.testFile,
+    targets: test.valid.targets,
     scenario: args.scenario as string,
     fix: args.fix as string,
-    status: expectDefended ? "fixed" : "registered",
-    rounds: 0,
+    status: initialStatus(args, replacing),
+    // 実証済みのまま置き換えるときは、止めた回数の上限を数え直させない
+    rounds: replacing?.status === "demonstrated" ? replacing.rounds : 0,
     regressed: false,
-    ...(replacing && (replacing.wasDemonstrated || replacing.status === "demonstrated" || replacing.status === "fixed") ? { wasDemonstrated: true } : {}),
-    testSha256: sha,
+    ...(demonstratedBefore ? { wasDemonstrated: true } : {}),
+    // 新しいテストが一度破れるまでは、防御されても fixed にしない
+    ...(replacing?.status === "demonstrated" ? { unprovenReplacement: true } : {}),
+    testSha256: where.sha,
     createdAt: replacing ? replacing.createdAt : new Date().toISOString(),
     lastRun: null,
-    waived: null,
+    waived: accepted,
   };
-  const attacks = replacing ? registry.attacks.map((x) => (x.id === id ? entry : x)) : [...registry.attacks, entry];
+}
+
+/** 同じ ID の項目を entry に置き換えた一覧 */
+function withReplaced(attacks: AttackEntry[], entry: AttackEntry): AttackEntry[] {
+  return attacks.map((x) => (x.id === entry.id ? entry : x));
+}
+
+/** 攻撃テストを登録する（`torus attack record ...`）。ID を採番し、ファイルを改名して、登録簿に足す */
+export function attackRecord(paths: ProjectPaths, args: AttackArgs): number {
+  if (disabledNotice()) return EXIT.ok;
+  const test = recordableTest(paths, args);
+  if (typeof test === "number") return test;
+  const registry = readRegistry(paths);
+  const slot = replacementOrLimit(registry, args);
+  if (typeof slot === "number") return slot;
+  const { replacing } = slot;
+  const id = replacing ? replacing.id : `ATK-${pad(registry.nextId)}`;
+  const renamed = path.join(path.dirname(test.abs), newTestName(id, path.basename(test.abs).replace(/^ATK-\d+[-_]/, "")));
+  const sha = crypto.createHash("sha256").update(fs.readFileSync(test.abs)).digest("hex");
+  fs.renameSync(test.abs, renamed);
+  const testFile = path.relative(fs.realpathSync(paths.root), renamed).split(path.sep).join("/");
+  const entry = newEntry(test, args, { id, testFile, sha, replacing });
+  const attacks = replacing ? withReplaced(registry.attacks, entry) : [...registry.attacks, entry];
   try {
     writeRegistry(paths, { ...registry, nextId: replacing ? registry.nextId : registry.nextId + 1, attacks });
   } catch (e) {
-    fs.renameSync(renamed, found.abs);
+    // 登録簿を書けなければ、テストのファイルの名前を元に戻す（登録していないのに名前だけ変わらないように）
+    fs.renameSync(renamed, test.abs);
     throw e;
   }
   if (replacing && replacing.testFile !== testFile) fs.rmSync(path.join(paths.root, replacing.testFile), { force: true });

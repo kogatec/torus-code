@@ -45,7 +45,7 @@ rule:
 id: mnt-test-004-rs-ignore-without-reason
 language: Rust
 severity: warning
-message: 理由のない #[ignore] があります
+message: '理由のない #[ignore] があります'
 note: '#[ignore = "理由"] のように理由を書いてください。いつまでに直すか（課題番号）も書いてください。'
 metadata: { principle: MNT-TEST-004 }
 rule:

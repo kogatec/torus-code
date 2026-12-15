@@ -38,7 +38,8 @@ export type InconclusiveReason =
   | "incomplete-report"
   | "skipped-attack"
   | "test-modified"
-  | "no-sandbox";
+  | "no-sandbox"
+  | "replaced-never-failed";
 
 export type RunOutcome = "exploited" | "defended" | "inconclusive";
 
@@ -57,6 +58,11 @@ export interface AttackEntry {
   regressed: boolean;
   /** 実証されたことがある（または修正済みだった）のに、今は判定できない。次に防御されれば fixed に戻す */
   wasDemonstrated?: boolean;
+  /**
+   * 実証済みで未修正の攻撃を置き換えたあと、新しいテストがまだ一度も破れていない。防御されても fixed にしない
+   * （通るだけのテストへの差し替えで、実証された穴を消せないように）。破れたら外す
+   */
+  unprovenReplacement?: boolean;
   /** 登録したときのテストの sha256。run で食い違えば test-modified（作り直すときは record --replace） */
   testSha256?: string;
   createdAt: string;

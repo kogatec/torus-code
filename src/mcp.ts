@@ -15,6 +15,7 @@ import {
 } from "./core/render.ts";
 import { initLang, t } from "./core/i18n.ts";
 import { loadCompiled } from "./core/resolve.ts";
+import { asPlain, isPlain, type PlainObject } from "./core/shape.ts";
 
 function projectDirProp() {
   return { type: "string", description: t("mcp.prop.projectDir") };
@@ -74,7 +75,8 @@ const tools = () => [
   },
 ];
 
-type Args = Record<string, any>;
+/** ツールの引数（中身の形は、使う所で確かめる） */
+type Args = PlainObject;
 
 /** 設定を探し始める場所。MCP サーバーはセッションを始めた場所で動くので、途中でフォルダを移ったときは project_dir が要る */
 function startOf(args: Args, env: NodeJS.ProcessEnv): string {
@@ -145,17 +147,18 @@ function callTool(name: string, args: Args, env: NodeJS.ProcessEnv) {
   }
 }
 
-function handle(msg: any, env: NodeJS.ProcessEnv): object | null {
-  if (msg === null || typeof msg !== "object" || Array.isArray(msg)) {
+function handle(msg: unknown, env: NodeJS.ProcessEnv): object | null {
+  if (!isPlain(msg)) {
     return { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid Request" } };
   }
   // id のないものは通知なので、返事をしない
   if (msg.id === undefined) return null;
   const reply = (result: unknown) => ({ jsonrpc: "2.0", id: msg.id, result });
+  const params = asPlain(msg.params);
   switch (msg.method) {
     case "initialize":
       return reply({
-        protocolVersion: msg.params?.protocolVersion ?? "2025-06-18",
+        protocolVersion: params.protocolVersion ?? "2025-06-18",
         capabilities: { tools: {} },
         serverInfo: { name: "torus-code", version: TOOL_VERSION },
       });
@@ -165,7 +168,7 @@ function handle(msg: any, env: NodeJS.ProcessEnv): object | null {
       return reply({ tools: tools() });
     case "tools/call":
       try {
-        return reply(callTool(String(msg.params?.name ?? ""), msg.params?.arguments ?? {}, env));
+        return reply(callTool(String(params.name ?? ""), asPlain(params.arguments), env));
       } catch (err) {
         return reply(text(t("mcp.err.generic", { message: (err as Error).message }), true));
       }

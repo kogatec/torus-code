@@ -7,4 +7,4 @@ export { runAttack, parseResults, classify, checkRunEnvironment, buildEnv, RUNNE
 export { attackStop, type AttackStopTarget } from "./stop.ts";
 export { attackRecord, attackRun, attackStatus, attackWaive, attackMaterial, EXIT } from "./commands.ts";
 export { refusalFor, safeTestPath, timeoutMsFrom } from "./runner.ts";
-export { guardAttackFiles, isProtectedAttackPath } from "./guard.ts";
+export { guardProtectedFiles, isProtectedAttackPath, isProtectedCachePath } from "./guard.ts";

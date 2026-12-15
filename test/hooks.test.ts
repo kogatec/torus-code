@@ -453,7 +453,7 @@ test("終了時の検査：Edit・Write を通さずに（Bash などで）変�
   assert.ok(!out.reason.includes("src/old.ts"), "HEAD から変えていない行の違反は見ない");
 });
 
-test("終了時の検査：検査そのものが失敗したときは止めないが、黙って見逃さずに hook-errors.log に残す", () => {
+test("終了時の検査：検査そのものが失敗したときは止めないが、本人に知らせ、hook-errors.log に残す", () => {
   const { root, paths } = setupProject();
   git(root, "init", "-q");
   git(root, "add", "-A");
@@ -461,7 +461,9 @@ test("終了時の検査：検査そのものが失敗したときは止めな�
   runHookProc("user-prompt-submit", { session_id: "o3", cwd: root, prompt: "こんにちは" }, root);
   write(root, "src/via_bash.ts", SQL_VIOLATION);
   breakCompiledRule(paths);
-  assert.equal(runHookProc("stop", { session_id: "o3", cwd: root }, root).stdout, "");
+  const out = json(runHookProc("stop", { session_id: "o3", cwd: root }, root));
+  assert.equal(out?.decision, undefined, "検査できなかっただけでは止めない");
+  assert.ok(String(out?.systemMessage).includes("終了時の検査を最後までできませんでした"), JSON.stringify(out));
   const log = fs.readFileSync(path.join(root, ".torus", "cache", "hook-errors.log"), "utf8");
   assert.ok(log.includes("\tstop\t") && log.includes("ast-grep が失敗しました"), log);
 });

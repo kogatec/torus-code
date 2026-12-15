@@ -107,7 +107,7 @@ export function inputsHash(paths: ProjectPaths): string {
   return crypto.createHash("sha256").update(baseHash(paths)).update("\0").update(currentLang()).digest("hex").slice(0, 16);
 }
 
-function loadSelectedPacks(paths: ProjectPaths, profile: Profile): { pack: Pack; weight: number }[] {
+function loadSelectedPacks(paths: ProjectPaths, profile: Profile): SelectedPack[] {
   const selected = [{ pack: profile.primary, weight: 1 }, ...profile.secondary];
   const seen = new Set<string>();
   return selected.map(({ pack: id, weight }) => {
@@ -219,63 +219,70 @@ function pathOverridesWithoutMandatory(
   return kept;
 }
 
-/** 設定と複製したパックから、有効な原則・ルール・ast-grep の設定をまとめ、キャッシュに書く */
-export function compile(paths: ProjectPaths): Compiled {
-  const profile = readProfile(paths.profile);
-  const selected = loadSelectedPacks(paths, profile);
-  const warnings: string[] = [];
-  const skipped: { id: string; reason: string }[] = [];
+/** 有効にする候補の原則（並び順の手がかり：パックの順・パックの中の順） */
+interface Candidate {
+  p: Principle;
+  pack: Pack;
+  weight: number;
+  packIdx: number;
+  idx: number;
+}
+
+type SelectedPack = { pack: Pack; weight: number };
+
+/** 原則を外す理由（外さないなら null）。必須の原則は無効にできないので、警告だけ残して有効のままにする */
+function skipReason(p: Principle, profile: Profile, disabled: Set<string>, warnings: string[]): string | null {
+  if (profile.phase === "prototype" && p.level === "advisory") return t("resolve.skip.prototype");
+  if (!disabled.has(p.id)) return null;
+  if (p.level !== "mandatory") return t("resolve.skip.disabled");
+  warnings.push(t("resolve.warn.mandatoryDisable", { id: p.id }));
+  return null;
+}
+
+/** 選んだパックの原則から、有効にする候補を選ぶ。同じ ID の原則が2つのパックにあればエラー */
+function selectCandidates(
+  selected: SelectedPack[],
+  profile: Profile,
+  warnings: string[],
+): { candidates: Candidate[]; skipped: { id: string; reason: string }[] } {
   const disabled = new Set(profile.overrides.disable);
   const seen = new Map<string, string>();
-  const candidates: { p: Principle; pack: Pack; weight: number; packIdx: number; idx: number }[] = [];
-
+  const candidates: Candidate[] = [];
+  const skipped: { id: string; reason: string }[] = [];
   selected.forEach(({ pack, weight }, packIdx) => {
     pack.principles.forEach((p, idx) => {
       if (seen.has(p.id)) throw new Error(t("resolve.err.dupPrinciple", { id: p.id, a: String(seen.get(p.id)), b: pack.id }));
       seen.set(p.id, pack.id);
-      if (profile.phase === "prototype" && p.level === "advisory") {
-        skipped.push({ id: p.id, reason: t("resolve.skip.prototype") });
-        return;
-      }
-      if (disabled.has(p.id)) {
-        if (p.level === "mandatory") {
-          warnings.push(t("resolve.warn.mandatoryDisable", { id: p.id }));
-        } else {
-          skipped.push({ id: p.id, reason: t("resolve.skip.disabled") });
-          return;
-        }
-      }
-      candidates.push({ p, pack, weight, packIdx, idx });
+      const reason = skipReason(p, profile, disabled, warnings);
+      if (reason) skipped.push({ id: p.id, reason });
+      else candidates.push({ p, pack, weight, packIdx, idx });
     });
   });
   for (const id of disabled) {
     if (!seen.has(id)) warnings.push(t("resolve.warn.noSuchDisable", { id }));
   }
-  const mandatory = new Set(candidates.filter((c) => c.p.level === "mandatory").map((c) => c.p.id));
-  const effective: Profile = {
-    ...profile,
-    overrides: { ...profile.overrides, paths: pathOverridesWithoutMandatory(profile.overrides.paths, mandatory, warnings) },
-  };
+  return { candidates, skipped };
+}
 
-  candidates.sort(
+/** 優先の順（必須 → 既定 → 参考、同じ段では重みの大きい順、それからパックの順・パックの中の順）に並べる */
+function sortCandidates(candidates: Candidate[]): Candidate[] {
+  return [...candidates].sort(
     (a, b) =>
       LEVEL_RANK[a.p.level] - LEVEL_RANK[b.p.level] ||
       b.weight - a.weight ||
       a.packIdx - b.packIdx ||
       a.idx - b.idx,
   );
-  const principles: ActivePrinciple[] = candidates.map((c, rank) => ({
-    ...c.p,
-    pack: c.pack.id,
-    packName: c.pack.name,
-    weight: c.weight,
-    rank,
-  }));
+}
 
+/** 有効な原則の静的ルール（試作の段階では info を外す）。止めるのは、必須の原則の error のルールだけ */
+function activeRules(ranked: Candidate[], profile: Profile): ActiveRule[] {
   const rules: ActiveRule[] = [];
-  for (const c of candidates) {
+  for (const c of ranked) {
     for (const ruleId of c.p.checks.static ?? []) {
       const r = c.pack.rules.find((x) => x.id === ruleId)!;
+      // off は使わないルール（ast-grep と同じ意味）。試作の段階では info も外す
+      if (r.severity === "off") continue;
       if (profile.phase === "prototype" && r.severity === "info") continue;
       rules.push({
         id: r.id,
@@ -289,6 +296,29 @@ export function compile(paths: ProjectPaths): Compiled {
       });
     }
   }
+  return rules;
+}
+
+/** 設定と複製したパックから、有効な原則・ルール・ast-grep の設定をまとめ、キャッシュに書く */
+export function compile(paths: ProjectPaths): Compiled {
+  const profile = readProfile(paths.profile);
+  const selected = loadSelectedPacks(paths, profile);
+  const warnings: string[] = [];
+  const { candidates, skipped } = selectCandidates(selected, profile, warnings);
+  const mandatory = new Set(candidates.filter((c) => c.p.level === "mandatory").map((c) => c.p.id));
+  const effective: Profile = {
+    ...profile,
+    overrides: { ...profile.overrides, paths: pathOverridesWithoutMandatory(profile.overrides.paths, mandatory, warnings) },
+  };
+  const ranked = sortCandidates(candidates);
+  const principles: ActivePrinciple[] = ranked.map((c, rank) => ({
+    ...c.p,
+    pack: c.pack.id,
+    packName: c.pack.name,
+    weight: c.weight,
+    rank,
+  }));
+  const rules = activeRules(ranked, profile);
 
   const hash = inputsHash(paths);
   fs.mkdirSync(paths.cacheDir, { recursive: true });

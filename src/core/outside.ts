@@ -8,6 +8,8 @@ export interface OutsideEdits {
   files: string[];
   /** 比べた基準のコミット。null はコミットがなく、すべての行を新しいものとみなす */
   base: string | null;
+  /** git のリポジトリか（git の外では比べる基準がない） */
+  inGit: boolean;
 }
 
 /**
@@ -32,13 +34,13 @@ export function changedOutsideEdits(
   startHead: string | null | undefined,
 ): OutsideEdits {
   const root = paths.root;
-  if (git(root, ["rev-parse", "--is-inside-work-tree"]).status !== 0) return { files: [], base: null };
+  if (git(root, ["rev-parse", "--is-inside-work-tree"]).status !== 0) return { files: [], base: null, inGit: false };
   const base = baseCommit(root, startHead);
   // 基準の後ろに -- を置き、同じ名前のファイルやディレクトリがあっても基準として読ませる
   const tracked = gitNames(root, base ? ["diff", "--name-only", "--relative", base, "--"] : ["ls-files"]) ?? [];
   const untracked = gitNames(root, ["ls-files", "--others", "--exclude-standard"]) ?? [];
   const candidates = [...new Set([...tracked, ...untracked])].filter((rel) => languageOf(rel) !== null && !recorded.has(rel));
-  return { files: candidates.filter((rel) => modifiedSince(path.join(root, rel), since)), base };
+  return { files: candidates.filter((rel) => modifiedSince(path.join(root, rel), since)), base, inGit: true };
 }
 
 /** file が since より後に更新されたか（消えていれば false） */

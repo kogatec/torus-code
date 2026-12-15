@@ -197,6 +197,26 @@
     "理由：{reason}",
     "`torus status` で確認し、.torus/profile.yaml などを直してください。直すまで、ファイルを書いても検査されません。"
   ],
+  "hook.checkFailed": [
+    "[Torus Code] {file} を検査できませんでした。このファイルの違反は確かめられていません（止めてもいません）。",
+    "理由：{reason}",
+    "このことをユーザーに伝え、`torus check {file}` で確かめてください。"
+  ],
+  "hook.checkFailedUser": "[Torus Code] {file} を検査できませんでした。このセッションで書いたファイルは、違反がないか確かめられていないことがあります。理由：{reason}",
+  "hook.stopCheckFailed": "[Torus Code] 終了時の検査を最後までできませんでした（{list}）。違反が残っていないことは確かめられていません。理由は .torus/cache/hook-errors.log にあります。",
+  "hook.cacheGuard": "[Torus Code] {file} は Torus Code が作る記録（コンパイル結果・セッションの状態）なので、Write・Edit では変えられません。設定を変えるときは .torus/profile.yaml を直すか、torus style set を使ってください。",
+  "hook.stopUnchecked": [
+    "[Torus Code] 検査できなかった編集のあるファイルで、作業を始めた時点から変えた行に、必須原則の違反があります。終了する前に直してください：",
+    "{list}"
+  ],
+  "hook.stopUnverified": "git の外なので、検査できなかった編集のあるファイル（{list}）を、作業を始めた時点と比べられませんでした",
+  "hook.stopOutOfTime": "終了時の検査の締め切りを過ぎたため、残りのファイルを検査しませんでした",
+  "hook.crashed": [
+    "[Torus Code] フックの処理が途中で失敗したため、この編集は検査できていません（止めてもいません）。",
+    "理由：{reason}",
+    "このことをユーザーに伝え、`torus check` で確かめてください。"
+  ],
+  "hook.crashedUser": "[Torus Code] フックの処理が途中で失敗したため、検査できませんでした。違反がないことは確かめられていません。理由：{reason}",
   "task.name.bugfix": "バグ修正",
   "task.name.refactor": "リファクタリング",
   "task.name.new": "新規開発",
@@ -296,6 +316,8 @@
   "checker.note.notGit": "git リポジトリではないため差分での絞り込みをしませんでした",
   "checker.err.spawn": "ast-grep を実行できませんでした：{message}",
   "checker.err.failed": "ast-grep が失敗しました（終了コード {status}）：{stderr}",
+  "checker.err.timeout": "ast-grep が {seconds} 秒以内に終わらなかったため止めました",
+  "checker.err.unreadable": "ast-grep の出力のうち {count} 行を読めませんでした（その行の指摘は確かめられていません）",
   "staged.err.notGit": "git リポジトリではないため、ステージした中身を検査できません",
   "staged.err.unreadable": "ステージした中身を読めませんでした：{list}",
   "resolve.err.dupPack": "パック {id} が重複して選ばれています",
@@ -504,6 +526,7 @@
   "attack.reason.tampered": "実行中にテスト以外のファイルが変わりました",
   "attack.reason.budget": "全体の制限時間を超えたため実行しませんでした",
   "attack.reason.never-failed": "一度も失敗を見ていません。現状のコードで本当に失敗するか確かめてください",
+  "attack.reason.replaced-never-failed": "置き換えたテストがまだ一度も失敗していません。同じ穴を確かめているか分からないので、修正済みにしていません",
   "attack.reason.runner-unsupported": "この言語の実行にはまだ対応していません（rust・go・java）",
   "attack.category.auth": "認証・権限",
   "attack.category.payment": "決済・課金",

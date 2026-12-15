@@ -12,6 +12,7 @@ import {
   writeMeta,
   type FileState,
 } from "../src/core/session.ts";
+import { FINGERPRINT_VERSION } from "../src/core/fingerprint.ts";
 import { setupProject } from "./helpers.ts";
 
 function state(file: string): FileState {
@@ -22,6 +23,7 @@ function state(file: string): FileState {
     blockedCounts: { b: 2 },
     changedLines: 5,
     contextShown: true,
+    fingerprintVersion: FINGERPRINT_VERSION,
   };
 }
 
@@ -95,4 +97,16 @@ test("ledger：1行ずつ追記して読める", () => {
   assert.equal(events[0].event, "edit");
   assert.ok(typeof events[0].ts === "string" && !Number.isNaN(Date.parse(events[0].ts as string)));
   assert.equal(fs.readFileSync(paths.ledger, "utf8").trim().split("\n").length, 3);
+});
+
+test("指紋の作り方が違う版の記録は読まない（古い指紋と比べて、既存の違反を新しいものと取り違えない）", () => {
+  const { paths } = setupProject();
+  const old: FileState = { ...state("src/a.ts"), fingerprintVersion: undefined };
+  writeFileState(paths, "v1", old);
+  writeFileState(paths, "v1", { ...state("src/b.ts"), fingerprintVersion: FINGERPRINT_VERSION - 1 });
+  assert.equal(readFileState(paths, "v1", "src/a.ts"), null);
+  assert.equal(readFileState(paths, "v1", "src/b.ts"), null);
+  assert.deepEqual(listFileStates(paths, "v1"), []);
+  writeFileState(paths, "v1", state("src/c.ts"));
+  assert.deepEqual(listFileStates(paths, "v1").map((s) => s.file), ["src/c.ts"]);
 });

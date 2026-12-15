@@ -383,7 +383,11 @@ test("C：record は sha256 を持たせ、書き換えると test-modified（�
   assert.equal(rep.status, 0, rep.stderr);
   const after = readRegistry(paths);
   assert.equal(after.attacks.length, 1);
-  assert.deepEqual([after.attacks[0].status, after.attacks[0].wasDemonstrated, after.attacks[0].testFile], ["registered", true, `${DIR}/ATK-0001-two.test.ts`]);
+  // 実証済みで未修正の攻撃は、置き換えても実証済みのまま（新しいテストが一度破れるまでは、防御されても修正済みにしない）
+  assert.deepEqual(
+    [after.attacks[0].status, after.attacks[0].wasDemonstrated, after.attacks[0].unprovenReplacement, after.attacks[0].testFile],
+    ["demonstrated", true, true, `${DIR}/ATK-0001-two.test.ts`],
+  );
   assert.equal(fs.existsSync(file), false);
   write(root, `${DIR}/three.test.ts`, failing);
   assert.equal(registerCli(root, `${DIR}/three.test.ts`, ["--replace", "ATK-9999"]).status, 2);

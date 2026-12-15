@@ -22,6 +22,9 @@ rule:
   any:
     - kind: binary_expression
       regex: '\.message\s*[!=]==?|[!=]==?\s*[\w.]+\.message\b'
+      # typeof x.message === "string" は型の確かめで、メッセージでの判別ではない
+      not:
+        has: { kind: unary_expression, regex: '^typeof\b' }
     - kind: call_expression
       has: { field: function, regex: '\.message\.(includes|startsWith|endsWith|match|indexOf|search)$' }
 ---

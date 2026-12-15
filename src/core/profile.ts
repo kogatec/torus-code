@@ -3,6 +3,7 @@ import YAML from "yaml";
 import { t, type Lang } from "./i18n.ts";
 import { writeFileAtomic } from "./paths.ts";
 import { ATTACK_MODES, type AttackMode } from "./attack/types.ts";
+import { asPlain, isOneOf, isPlain, stringListOrUndefined } from "./shape.ts";
 
 export type Phase = "production" | "prototype";
 export type ReviewMode = "auto" | "off" | "always";
@@ -43,29 +44,45 @@ function fail(msg: string): never {
   throw new Error(t("profile.err.prefix", { message: msg }));
 }
 
-export function parseProfile(text: string): Profile {
-  const raw = (YAML.parse(text) ?? {}) as Record<string, any>;
-  if (typeof raw.primary !== "string" || !raw.primary) fail(t("profile.err.primary"));
-  const secondary = (Array.isArray(raw.secondary) ? raw.secondary : []).map((s: any) => {
-    if (typeof s === "string") return { pack: s, weight: 0.5 };
-    if (!s || typeof s.pack !== "string") fail(t("profile.err.secondaryPack"));
-    const weight = s.weight === undefined ? 0.5 : Number(s.weight);
-    if (!(weight > 0 && weight < 1)) fail(t("profile.err.weight", { pack: s.pack }));
-    return { pack: s.pack, weight };
-  });
-  const phase = raw.phase ?? "production";
-  if (phase !== "production" && phase !== "prototype") fail(t("profile.err.phase", { value: String(phase) }));
-  const review = raw.review ?? "auto";
-  if (!["auto", "off", "always"].includes(review)) fail(t("profile.err.review", { value: String(review) }));
-  if (raw.lang !== undefined && raw.lang !== "ja" && raw.lang !== "en") fail(t("profile.err.lang", { value: String(raw.lang) }));
-  const lang: Lang | undefined = raw.lang;
-  if (raw.attackMode !== undefined && !ATTACK_MODES.includes(raw.attackMode)) fail(t("profile.err.attackMode", { value: String(raw.attackMode) }));
-  const attackMode: AttackMode | undefined = raw.attackMode;
-  const overrides = raw.overrides ?? {};
+const PHASES: readonly Phase[] = ["production", "prototype"];
+const REVIEW_MODES: readonly ReviewMode[] = ["auto", "off", "always"];
+const LANGS: readonly Lang[] = ["ja", "en"];
+/** 副スタイルの重みを書かなかったときの値 */
+const DEFAULT_WEIGHT = 0.5;
+
+/** 副スタイルの1件（"pack" だけの短い書き方と、{ pack, weight } の書き方） */
+function parseSecondary(s: unknown): { pack: string; weight: number } {
+  if (typeof s === "string") return { pack: s, weight: DEFAULT_WEIGHT };
+  if (!isPlain(s) || typeof s.pack !== "string") fail(t("profile.err.secondaryPack"));
+  const weight = s.weight === undefined ? DEFAULT_WEIGHT : Number(s.weight);
+  if (!(weight > 0 && weight < 1)) fail(t("profile.err.weight", { pack: s.pack }));
+  return { pack: s.pack, weight };
+}
+
+/** overrides.paths（glob ごとに無効にする原則） */
+function parsePathOverrides(v: unknown): Record<string, { disable: string[] }> {
   const paths: Record<string, { disable: string[] }> = {};
-  for (const [glob, v] of Object.entries((overrides.paths ?? {}) as Record<string, any>)) {
-    paths[glob] = { disable: Array.isArray(v?.disable) ? v.disable.map(String) : [] };
+  for (const [glob, entry] of Object.entries(asPlain(v))) {
+    paths[glob] = { disable: stringListOrUndefined(asPlain(entry).disable) ?? [] };
   }
+  return paths;
+}
+
+/** profile.yaml の中身を確かめて読む。形が違えば、どこが違うかを書いたエラーを投げる */
+export function parseProfile(text: string): Profile {
+  const raw = asPlain(YAML.parse(text));
+  if (typeof raw.primary !== "string" || !raw.primary) fail(t("profile.err.primary"));
+  const secondary = (Array.isArray(raw.secondary) ? raw.secondary : []).map(parseSecondary);
+  const phase = raw.phase ?? "production";
+  if (!isOneOf(phase, PHASES)) fail(t("profile.err.phase", { value: String(phase) }));
+  const review = raw.review ?? "auto";
+  if (!isOneOf(review, REVIEW_MODES)) fail(t("profile.err.review", { value: String(review) }));
+  const lang = raw.lang;
+  if (lang !== undefined && !isOneOf(lang, LANGS)) fail(t("profile.err.lang", { value: String(lang) }));
+  const attackMode = raw.attackMode;
+  if (attackMode !== undefined && !isOneOf(attackMode, ATTACK_MODES)) fail(t("profile.err.attackMode", { value: String(attackMode) }));
+  const overrides = asPlain(raw.overrides);
+  const paths = parsePathOverrides(overrides.paths);
   return {
     version: 1,
     primary: raw.primary,
@@ -75,10 +92,10 @@ export function parseProfile(text: string): Profile {
     ...(lang ? { lang } : {}),
     ...(attackMode ? { attackMode } : {}),
     overrides: {
-      disable: Array.isArray(overrides.disable) ? overrides.disable.map(String) : [],
+      disable: stringListOrUndefined(overrides.disable) ?? [],
       paths,
     },
-    exclude_paths: Array.isArray(raw.exclude_paths) ? raw.exclude_paths.map(String) : [],
+    exclude_paths: stringListOrUndefined(raw.exclude_paths) ?? [],
   };
 }
 
@@ -87,9 +104,13 @@ export function readProfile(file: string): Profile {
 }
 
 
+/** 見出しのコメント。辞書が壊れていてもキー名が YAML に混ざらないよう、「#」で始まるときだけ使い、改行で終える */
+function headerComment(header: string): string {
+  if (!header.startsWith("#")) return "";
+  return header.endsWith("\n") ? header : `${header}\n`;
+}
+
+/** 設定を、見出しのコメント付きで書き出す（途中で壊れないよう、一時ファイルから置き換える） */
 export function writeProfile(file: string, profile: Profile): void {
-  // 辞書が壊れていてもキー名が YAML に混ざらないよう、見出しは「#」で始まり改行で終わるときだけ使う
-  const header = t("profile.header");
-  const comment = header.startsWith("#") ? (header.endsWith("\n") ? header : `${header}\n`) : "";
-  writeFileAtomic(file, comment + YAML.stringify(profile));
+  writeFileAtomic(file, headerComment(t("profile.header")) + YAML.stringify(profile));
 }

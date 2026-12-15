@@ -1,17 +1,17 @@
 {
-  "generated_by": "torus-code 0.4.0",
+  "generated_by": "torus-code 0.6.0",
   "packs": {
     "maintainable": {
       "version": "0.2.0",
-      "hash": "c2e506c5ee914f6c"
+      "hash": "aa4bc4f121633f86"
     },
     "security-resilience": {
       "version": "0.2.0",
-      "hash": "b52c09643b79715e"
+      "hash": "8e4528df4cbcbdf7"
     },
     "simple-readable": {
       "version": "0.2.0",
-      "hash": "4c5fa224592c426b"
+      "hash": "89f6685a6f67b059"
     }
   },
   "principles": {

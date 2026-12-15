@@ -51,7 +51,7 @@ Once configured, the following happens automatically:
 
 The plugin also includes MCP tools (`torus_principles`, `torus_check`, `torus_explain`, `torus_record_decision`, `torus_styles`) and a workflow skill (`torus-apply`).
 
-If the configuration cannot be read, the session-start hook tells you that automatic checks are stopped and why, instead of failing silently.
+Checks never fail silently. If the configuration cannot be read, the session-start hook tells you that automatic checks are stopped and why. If a check itself cannot run to the end (ast-grep times out, fails, or returns output that cannot be read), the edit is not blocked, but the agent is told every time and you are told once per session; at the end of the session, files whose edits could not be checked are checked again against the commit you started from (outside git, you are told that they could not be verified). The records Torus Code keeps in `.torus/cache/` (compiled settings, session state) cannot be changed with the Write or Edit tools.
 
 ## Using the CLI
 
