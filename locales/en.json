@@ -147,7 +147,7 @@
   "ctx.feedback.advisoryTitle": "[Torus Code] Check results for {file} (not blocking, but fix them if you can):",
   "ctx.feedback.more": "- {count} more",
   "check.report.incomplete": "The check did not run to completion, so it cannot be said that there are no findings",
-  "check.report.none": "No findings ({files} files)",
+  "check.report.none": "No findings. Files checked: {files}",
   "check.report.waived": "Exceptions {count}",
   "check.report.summary": "Mandatory violations {blocking} / error {error} / warning {warning} / info {info} / exceptions {waived} / exceptions without a reason {invalid}",
   "explain.level": "Level: {level}",

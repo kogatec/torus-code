@@ -65,7 +65,9 @@ test("CLI findings and reports localize; JSON, exit codes and settings do not", 
   assert.equal(fs.readFileSync(file, "utf8"), edited);
   assert.equal(withLanguage("en", () => displayNotice("社内メモ")), "社内メモ");
   write(root, "src/example.ts", corrected);
-  assert.match(run(root, ["check", "src/example.ts"]).stdout, /No findings \(\d+ files\)/);
+  assert.match(run(root, ["check", "src/example.ts"]).stdout, /^No findings\. Files checked: 1\n?$/);
+  write(root, "src/other.ts", corrected);
+  assert.match(run(root, ["check", "src/example.ts", "src/other.ts"]).stdout, /^No findings\. Files checked: 2\n?$/);
 });
 
 test("Hook notices, block/recheck and failure guidance keep the same decisions and fields", () => {
