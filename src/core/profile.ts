@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import YAML from "yaml";
+import { t } from "./i18n.ts";
 import { writeFileAtomic } from "./paths.ts";
 
 export type Phase = "production" | "prototype";
@@ -34,23 +35,23 @@ export function defaultProfile(primary: string, secondary: { pack: string; weigh
 }
 
 function fail(msg: string): never {
-  throw new Error(`profile.yaml: ${msg}`);
+  throw new Error(t("profile.err.prefix", { message: msg }));
 }
 
 export function parseProfile(text: string): Profile {
   const raw = (YAML.parse(text) ?? {}) as Record<string, any>;
-  if (typeof raw.primary !== "string" || !raw.primary) fail("primary（主スタイル）がありません");
+  if (typeof raw.primary !== "string" || !raw.primary) fail(t("profile.err.primary"));
   const secondary = (Array.isArray(raw.secondary) ? raw.secondary : []).map((s: any) => {
     if (typeof s === "string") return { pack: s, weight: 0.5 };
-    if (!s || typeof s.pack !== "string") fail("secondary の各項目には pack が必要です");
+    if (!s || typeof s.pack !== "string") fail(t("profile.err.secondaryPack"));
     const weight = s.weight === undefined ? 0.5 : Number(s.weight);
-    if (!(weight > 0 && weight < 1)) fail(`secondary ${s.pack} の weight は 0 より大きく 1 より小さい値にしてください`);
+    if (!(weight > 0 && weight < 1)) fail(t("profile.err.weight", { pack: s.pack }));
     return { pack: s.pack, weight };
   });
   const phase = raw.phase ?? "production";
-  if (phase !== "production" && phase !== "prototype") fail(`phase は production か prototype です（${phase}）`);
+  if (phase !== "production" && phase !== "prototype") fail(t("profile.err.phase", { value: String(phase) }));
   const review = raw.review ?? "auto";
-  if (!["auto", "off", "always"].includes(review)) fail(`review は auto / off / always のどれかです（${review}）`);
+  if (!["auto", "off", "always"].includes(review)) fail(t("profile.err.review", { value: String(review) }));
   const overrides = raw.overrides ?? {};
   const paths: Record<string, { disable: string[] }> = {};
   for (const [glob, v] of Object.entries((overrides.paths ?? {}) as Record<string, any>)) {

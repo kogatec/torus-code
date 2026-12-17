@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { t } from "./i18n.ts";
 import path from "node:path";
 import { BUNDLED_PACKS_DIR, writeFileAtomic, type ProjectPaths } from "./paths.ts";
 import { copyPack, diffPacks, hashPackDir, listPacks, loadPack, type PackDiff } from "./packs.ts";
@@ -18,7 +19,7 @@ function assertBundled(ids: string[]): void {
   const available = new Set(listPacks(BUNDLED_PACKS_DIR).map((p) => p.id));
   for (const id of ids) {
     if (!available.has(id)) {
-      throw new Error(`パック ${id} はありません。選べるのは ${[...available].join(" / ")} です`);
+      throw new Error(t("project.err.noPack", { id, available: [...available].join(" / ") }));
     }
   }
 }
@@ -31,7 +32,7 @@ function normalizeSecondary(primary: string, secondary: Profile["secondary"]): P
   const seen = new Set<string>();
   for (const s of secondary) {
     if (seen.has(s.pack)) {
-      throw new Error(`副スタイル ${s.pack} が重複して選ばれています（--secondary の指定か、profile.yaml の secondary を直してください）`);
+      throw new Error(t("project.err.dupSecondary", { pack: s.pack }));
     }
     seen.add(s.pack);
   }
@@ -66,7 +67,7 @@ export function writeLock(paths: ProjectPaths, compiled: Compiled): void {
 /** .torus/ を作り、選んだパックの複製・設定・lock.json を書く。設定済みなら force のときだけ上書きする */
 export function initProject(paths: ProjectPaths, choice: StyleChoice, opts: { force?: boolean } = {}): Compiled {
   if (fs.existsSync(paths.profile) && !opts.force) {
-    throw new Error("既に設定されています。変更は torus style set で行ってください");
+    throw new Error(t("project.err.already"));
   }
   const secondary = normalizeSecondary(choice.primary, choice.secondary);
   const ids = selectedIds({ primary: choice.primary, secondary });

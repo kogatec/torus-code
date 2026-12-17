@@ -65,7 +65,7 @@ export function runCli(args: string[], opts: { cwd?: string; input?: string; env
     cwd: opts.cwd,
     input: opts.input ?? "",
     encoding: "utf8",
-    env: { ...process.env, HOME: TEST_HOME, ...opts.env },
+    env: { ...process.env, HOME: TEST_HOME, TORUS_LANG: "ja", ...opts.env },
   });
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }

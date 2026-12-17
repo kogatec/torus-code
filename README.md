@@ -6,7 +6,7 @@ Principle packs, automated checks, and a Claude Code plugin that keep AI coding 
 - A principle is "data with a way to check it". Slogans that cannot be checked are not adopted.
 - Settings live in `.torus/` inside your repository, and packs are copied into the project with pinned versions, so updating the plugin never changes behavior behind your back.
 
-The design rationale is in [Torus-Code-設計書.md](Torus-Code-設計書.md) and the implementation contract is in [docs/実装仕様.md](docs/実装仕様.md) (both in Japanese). The CLI output and the messages shown inside Claude Code sessions are currently in Japanese as well.
+The design rationale is in [Torus-Code-設計書.md](Torus-Code-設計書.md) and the implementation contract is in [docs/実装仕様.md](docs/実装仕様.md) (both in Japanese). The CLI, Claude Code hook messages, and MCP human-readable output default to English. To use Japanese, pass `--lang ja` or set `TORUS_LANG=ja`. See [display language](docs/display-language.md) or the [Japanese quickstart](README.ja.md).
 
 ## Requirements
 

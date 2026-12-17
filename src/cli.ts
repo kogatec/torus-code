@@ -5,6 +5,9 @@ import { parseArgs } from "node:util";
 import { check, type CheckResult, type Finding } from "./core/checker.ts";
 import { exportAgentsMd, exportCursorRules, exportGitHook } from "./core/exporters.ts";
 import { git } from "./core/git.ts";
+import { resolveLanguage, t, withLanguage, type Lang } from "./core/i18n.ts";
+import { displayNotice } from "./core/notices.ts";
+import { findingMessage, packName, principleSummary } from "./core/pack-text.ts";
 import { listPacks } from "./core/packs.ts";
 import {
   BUNDLED_PACKS_DIR,
@@ -38,38 +41,7 @@ import { listFileStates } from "./core/session.ts";
 import { runHook } from "./hooks.ts";
 import { runMcpServer } from "./mcp.ts";
 
-const USAGE = `Torus Code（torus）：選んだ設計スタイルを、AI が開発から保守まで守り続けるための道具
-
-使い方：torus <コマンド> [オプション]
-
-設定
-  init [--primary ID] [--secondary ID[:重み]]... [--phase production|prototype]
-       [--review auto|off|always] [--force]     設計スタイルを選んで、このプロジェクトを設定する
-  styles [--json]                               選べるスタイルの一覧
-  style                                         今の設定を表示する
-  style set [--primary ID] [--secondary ID[:重み]...|none] [--phase ...] [--review ...]
-                                                設定を変える
-  status                                        設定・パック・lock の状態を確認する
-  principles [--json]                           有効な原則を優先順に表示する
-  explain <ID>                                  原則の理由・検査方法・例を表示する
-  update [--yes]                                同梱パックの新しい版との差分を見る（--yes で適用）
-  lock                                          手で編集したパックを lock.json に記録し直す
-
-検査
-  check [パス...] [--diff <ref>] [--changed] [--json] [--fail-on blocking|error|warning|never]
-                                                静的検査（既定は必須の違反があれば終了コード 1）
-  audit [--json]                                全体を検査して、原則ごとの件数・例外・前回からの増減を表示する
-  review-context [--diff <ref>]                 レビュー役のための材料を表示する
-
-連携
-  export agents-md|cursor|git-hook              Claude Code 以外の環境向けの設定を書き出す
-  hook <event>                                  Claude Code のフック（標準入力に JSON）
-  mcp                                           MCP サーバーとして動く（標準入出力）
-
-共通オプション
-  --project <dir>       プロジェクトのディレクトリ（既定は現在のディレクトリ。init 以外は親へたどって探す）
-  --torus-dir <dir>    設定の置き場所を変える（指定時は --project をそのままルートにする）
-`;
+const usage = () => t("cli.usage");
 
 type Values = Record<string, any>;
 
@@ -94,7 +66,7 @@ function parse(args: string[], options: Record<string, { type: "string" | "boole
     });
     return { values: values as Values, positionals };
   } catch (err) {
-    throw new Error(`オプションを解釈できません：${(err as Error).message}`);
+    throw new Error(t("cli.err.options", { message: (err as Error).message }));
   }
 }
 
@@ -111,11 +83,11 @@ function configuredPaths(values: Values): ProjectPaths {
   const start = startDir(values);
   if (values["torus-dir"]) {
     const paths = projectPaths(start, path.resolve(values["torus-dir"]));
-    if (!fs.existsSync(paths.profile)) throw new Error("未設定です。torus init を実行してください");
+    if (!fs.existsSync(paths.profile)) throw new Error(t("cli.err.notConfigured"));
     return paths;
   }
   const root = findProjectRoot(start);
-  if (!root) throw new Error("未設定です。torus init を実行してください");
+  if (!root) throw new Error(t("cli.err.notConfigured"));
   return projectPaths(root);
 }
 
@@ -124,7 +96,7 @@ function parseSecondary(items: string[]): { pack: string; weight: number }[] {
     const [pack, w] = item.split(":");
     const weight = w === undefined ? 0.5 : Number(w);
     if (!pack || !(weight > 0 && weight < 1)) {
-      throw new Error(`副スタイル ${item} の指定が正しくありません（ID または ID:重み。重みは 0 より大きく 1 より小さい値）`);
+      throw new Error(t("cli.err.secondary", { item }));
     }
     return { pack, weight };
   });
@@ -132,23 +104,27 @@ function parseSecondary(items: string[]): { pack: string; weight: number }[] {
 
 function oneOf<T extends string>(value: string | undefined, allowed: readonly T[], name: string): T | undefined {
   if (value === undefined) return undefined;
-  if (!(allowed as readonly string[]).includes(value)) throw new Error(`${name} は ${allowed.join(" / ")} のどれかです（${value}）`);
+  if (!(allowed as readonly string[]).includes(value)) throw new Error(t("cli.err.oneOf", { name, allowed: allowed.join(" / "), value }));
   return value as T;
 }
 
 const PHASES = ["production", "prototype"] as const;
 const REVIEWS = ["auto", "off", "always"] as const;
-const PHASE_LABEL: Record<Phase, string> = { production: "本番（production）", prototype: "試作（prototype）" };
+const phaseLabel = (phase: Phase): string => t(`label.phase.${phase}`);
 
 function describeSetup(compiled: Compiled): string[] {
   const primary = compiled.packs.find((p) => p.role === "primary");
   const secondary = compiled.packs.filter((p) => p.role === "secondary");
   const mandatory = compiled.principles.filter((p) => p.level === "mandatory").length;
   return [
-    `主スタイル：${primary?.name}（${primary?.id}）`,
-    `副スタイル：${secondary.length ? secondary.map((p) => `${p.name}（${p.id}、重み ${p.weight}）`).join("、") : "なし"}`,
-    `段階：${PHASE_LABEL[compiled.profile.phase]} ／ レビュー：${compiled.profile.review}`,
-    `有効な原則：${compiled.principles.length} 件（うち必須 ${mandatory} 件） ／ 静的検査のルール：${compiled.rules.length} 本`,
+    t("cli.setup.primary", { name: primary ? packName(primary.id, primary.name) : "", id: primary?.id ?? "" }),
+    t("cli.setup.secondary", {
+      list: secondary.length
+        ? secondary.map((p) => t("cli.setup.secondaryItem", { name: packName(p.id, p.name), id: p.id, weight: p.weight })).join(t("list.sep"))
+        : t("cli.setup.none"),
+    }),
+    t("cli.setup.phase", { phase: phaseLabel(compiled.profile.phase), review: compiled.profile.review }),
+    t("cli.setup.principles", { count: compiled.principles.length, mandatory, rules: compiled.rules.length }),
   ];
 }
 
@@ -160,23 +136,23 @@ async function promptChoice(): Promise<StyleChoice> {
   const packs = listPacks(BUNDLED_PACKS_DIR);
   out(renderStyles(packs));
   out();
-  out("選べるスタイル：");
-  packs.forEach((p, i) => out(`  ${i + 1}. ${p.name}（${p.id}）`));
+  out(t("cli.prompt.styles"));
+  packs.forEach((p, i) => out(t("cli.prompt.styleItem", { n: i + 1, name: packName(p.id, p.name), id: p.id })));
   out();
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   try {
     const pick = (answer: string): string => {
       const byNumber = packs[Number(answer) - 1];
       const found = byNumber ?? packs.find((p) => p.id === answer);
-      if (!found) throw new Error(`「${answer}」というスタイルはありません`);
+      if (!found) throw new Error(t("cli.err.noSuchStyle", { answer }));
       return found.id;
     };
-    const primary = pick(await ask(rl, "主スタイルの番号（1つ）："));
-    const secondaryAnswer = await ask(rl, "副スタイルの番号（カンマ区切り、空なら副スタイルなし）：");
+    const primary = pick(await ask(rl, t("cli.prompt.primary")));
+    const secondaryAnswer = await ask(rl, t("cli.prompt.secondary"));
     const secondary = secondaryAnswer
       ? secondaryAnswer.split(",").map((s) => ({ pack: pick(s.trim()), weight: 0.5 }))
       : [];
-    const phaseAnswer = await ask(rl, "段階（1=本番 2=試作、空なら本番）：");
+    const phaseAnswer = await ask(rl, t("cli.prompt.phase"));
     const phase: Phase = phaseAnswer === "2" || phaseAnswer === "prototype" ? "prototype" : "production";
     return { primary, secondary, phase };
   } finally {
@@ -206,13 +182,13 @@ async function cmdInit(args: string[]): Promise<number> {
     choice = await promptChoice();
     choice.review = oneOf(values.review, REVIEWS, "--review");
   } else {
-    process.stderr.write("torus: エラー：--primary で主スタイルを指定してください（例：torus init --primary security-resilience）\n\n" + USAGE);
+    process.stderr.write(t("cli.errorPrefix", { message: t("cli.err.needPrimary") }) + "\n\n" + usage());
     return 2;
   }
   const compiled = initProject(paths, choice, { force: values.force === true });
-  out("設定しました。");
+  out(t("cli.init.done"));
   for (const line of describeSetup(compiled)) out(line);
-  out("作ったファイル：");
+  out(t("cli.init.files"));
   const shown = (f: string) => relativeToRoot(paths.root, f) ?? f;
   for (const f of [paths.profile, paths.lock, paths.decisions, path.join(paths.torusDir, ".gitignore")]) out(`  ${shown(f)}`);
   for (const p of compiled.packs) out(`  ${shown(path.join(paths.packsDir, p.id))}/`);
@@ -260,7 +236,7 @@ function cmdStyle(args: string[]): number {
     for (const line of describeSetup(loadCompiled(paths))) out(line);
     return 0;
   }
-  if (sub !== "set") throw new Error(`style のサブコマンドは set だけです（${sub}）`);
+  if (sub !== "set") throw new Error(t("cli.err.styleSub", { sub }));
   const change: Partial<StyleChoice> = {};
   if (values.primary) change.primary = values.primary;
   if (values.secondary) {
@@ -270,10 +246,10 @@ function cmdStyle(args: string[]): number {
   change.phase = oneOf(values.phase, PHASES, "--phase");
   change.review = oneOf(values.review, REVIEWS, "--review");
   if (!change.primary && !change.secondary && !change.phase && !change.review) {
-    throw new Error("変更する項目を指定してください（--primary / --secondary / --phase / --review）");
+    throw new Error(t("cli.err.styleNothing"));
   }
   const compiled = setStyle(paths, change);
-  out("変更しました。");
+  out(t("cli.style.done"));
   for (const line of describeSetup(compiled)) out(line);
   return 0;
 }
@@ -282,23 +258,30 @@ function cmdStatus(args: string[]): number {
   const { values } = parse(args);
   const paths = configuredPaths(values);
   const compiled = loadCompiled(paths);
-  out(`プロジェクト：${paths.root}`);
-  out(`設定：${paths.profile}`);
+  out(t("cli.status.project", { path: paths.root }));
+  out(t("cli.status.config", { path: paths.profile }));
   for (const line of describeSetup(compiled)) out(line);
-  out("パック：");
+  out(t("cli.status.packs"));
   for (const p of compiled.packs) {
-    out(`  - ${p.id} 版 ${p.version}（ハッシュ ${p.hash}、${p.role === "primary" ? "主" : `副、重み ${p.weight}`}）`);
+    out(
+      t("cli.status.packItem", {
+        id: p.id,
+        version: p.version,
+        hash: p.hash,
+        role: p.role === "primary" ? t("cli.status.rolePrimary") : t("cli.status.roleSecondary", { weight: p.weight }),
+      }),
+    );
   }
   const lock = checkLock(paths);
-  out(lock.ok ? "lock.json：問題なし" : "lock.json：");
-  for (const problem of lock.problems) out(`  - ${problem}`);
+  out(lock.ok ? t("cli.status.lockOk") : t("cli.status.lockProblems"));
+  for (const problem of lock.problems) out(`  - ${displayNotice(problem)}`);
   if (compiled.warnings.length) {
-    out("注意：");
-    for (const w of compiled.warnings) out(`  - ${w}`);
+    out(t("cli.status.warnings"));
+    for (const w of compiled.warnings) out(`  - ${displayNotice(w)}`);
   }
   if (compiled.skipped.length) {
-    out("外した原則：");
-    for (const s of compiled.skipped) out(`  - ${s.id}：${s.reason}`);
+    out(t("cli.status.skipped"));
+    for (const s of compiled.skipped) out(t("cli.status.skippedItem", { id: s.id, reason: displayNotice(s.reason) }));
   }
   return 0;
 }
@@ -322,7 +305,7 @@ function cmdPrinciples(args: string[]): number {
       ),
     );
   } else {
-    for (const p of compiled.principles) out(`[${p.id}] ${levelLabel(p.level)} ${p.summary}`);
+    for (const p of compiled.principles) out(`[${p.id}] ${levelLabel(p.level)} ${principleSummary(p)}`);
   }
   return 0;
 }
@@ -330,7 +313,7 @@ function cmdPrinciples(args: string[]): number {
 function cmdExplain(args: string[]): number {
   const { values, positionals } = parse(args);
   const id = positionals[0];
-  if (!id) throw new Error("原則の ID を指定してください（例：torus explain SEC-INJ-002）");
+  if (!id) throw new Error(t("cli.err.needId"));
   let paths: ProjectPaths | null = null;
   try {
     paths = configuredPaths(values);
@@ -338,7 +321,7 @@ function cmdExplain(args: string[]): number {
     // 未設定でも、同梱パックから探せる
   }
   const found = findPrincipleForExplain(paths, paths ? loadCompiled(paths) : null, id);
-  if (!found) throw new Error(`原則 ${id} は見つかりません`);
+  if (!found) throw new Error(t("cli.err.noPrinciple", { id }));
   out(renderExplain(found));
   return 0;
 }
@@ -445,40 +428,40 @@ function cmdAudit(args: string[]): number {
     return 0;
   }
 
-  out(`## 監査結果（${result.filesScanned} ファイル）`);
-  out(`指摘 ${record.total} 件 ／ 必須の違反 ${result.findings.filter((f) => f.blocking).length} 件`);
+  out(t("cli.audit.title", { files: result.filesScanned }));
+  out(t("cli.audit.summary", { total: record.total, blocking: result.findings.filter((f) => f.blocking).length }));
   out();
-  out("### 原則ごとの件数");
+  out(t("cli.audit.byPrinciple"));
   const ids = Object.keys(byPrinciple).sort((a, b) => byPrinciple[b] - byPrinciple[a] || a.localeCompare(b));
-  if (ids.length === 0) out("- 指摘はありません");
+  if (ids.length === 0) out(t("cli.audit.none"));
   for (const id of ids) {
     const sev = ["error", "warning", "info", "hint"]
       .filter((s) => bySeverity[id][s])
       .map((s) => `${s} ${bySeverity[id][s]}`)
       .join(" / ");
-    out(`- [${id}] ${byPrinciple[id]} 件（${sev}）`);
+    out(t("cli.audit.principleLine", { id, count: byPrinciple[id], severities: sev }));
   }
   out();
-  out(`### 例外（torus-allow）${waived.length} 件`);
+  out(t("cli.audit.waived", { count: waived.length }));
   for (const w of waived) out(`- ${w.file}:${w.line} [${w.principle}] ${w.reason}`);
   if (invalid.length) {
     out();
-    out(`### 理由のない例外 ${invalid.length} 件（例外として扱われていません）`);
+    out(t("cli.audit.invalid", { count: invalid.length }));
     for (const w of invalid) out(`- ${w.file}:${w.line} [${w.principle}]`);
   }
   out();
   if (previous) {
-    out(`### 前回（${previous.ts}）からの増減`);
-    out(`全体：${previous.total} → ${record.total}（${signed(record.total - previous.total)}）`);
+    out(t("cli.audit.deltaTitle", { ts: previous.ts }));
+    out(t("cli.audit.deltaTotal", { from: previous.total, to: record.total, delta: signed(record.total - previous.total) }));
     const all = new Set([...Object.keys(previous.byPrinciple), ...ids]);
     for (const id of [...all].sort()) {
       const d = (byPrinciple[id] ?? 0) - (previous.byPrinciple[id] ?? 0);
       if (d !== 0) out(`- [${id}] ${signed(d)}`);
     }
   } else {
-    out("### 前回からの増減\n前回の記録はありません（今回が最初の監査です）");
+    out(t("cli.audit.noPrevious"));
   }
-  for (const e of result.errors) out(`注意：${e}`);
+  for (const e of result.errors) out(t("label.note", { text: displayNotice(e) }));
   return 0;
 }
 
@@ -487,21 +470,21 @@ function cmdUpdate(args: string[]): number {
   const paths = configuredPaths(values);
   const plans = planUpdate(paths);
   if (plans.length === 0) {
-    out("更新はありません（プロジェクトのパックは同梱の版と同じです）");
+    out(t("cli.update.none"));
     return 0;
   }
   for (const plan of plans) {
-    out(`${plan.pack}：${plan.from} → ${plan.to}`);
-    out(`  追加：${plan.diff.added.join(", ") || "なし"}`);
-    out(`  削除：${plan.diff.removed.join(", ") || "なし"}`);
-    out(`  変更：${plan.diff.changed.join(", ") || "なし"}`);
-    out(`  検査ルールの変更：${plan.diff.rulesChanged ? "あり" : "なし"}`);
+    out(t("cli.update.pack", { pack: plan.pack, from: plan.from, to: plan.to }));
+    out(t("cli.update.added", { list: plan.diff.added.join(", ") || t("label.none") }));
+    out(t("cli.update.removed", { list: plan.diff.removed.join(", ") || t("label.none") }));
+    out(t("cli.update.changed", { list: plan.diff.changed.join(", ") || t("label.none") }));
+    out(t("cli.update.rules", { value: t(plan.diff.rulesChanged ? "label.yes" : "label.none") }));
   }
   if (values.yes) {
     applyUpdate(paths, plans.map((p) => p.pack));
-    out("更新しました。");
+    out(t("cli.update.done"));
   } else {
-    out("適用するには torus update --yes を実行してください");
+    out(t("cli.update.hint"));
   }
   return 0;
 }
@@ -509,7 +492,7 @@ function cmdUpdate(args: string[]): number {
 function cmdLock(args: string[]): number {
   const { values } = parse(args);
   relock(configuredPaths(values));
-  out("lock.json を記録し直しました");
+  out(t("cli.lock.done"));
   return 0;
 }
 
@@ -517,14 +500,14 @@ function cmdExport(args: string[]): number {
   const { values, positionals } = parse(args);
   const target = positionals[0];
   if (!["agents-md", "cursor", "git-hook"].includes(target ?? "")) {
-    throw new Error("export の対象は agents-md / cursor / git-hook のどれかです");
+    throw new Error(t("cli.err.exportTarget"));
   }
   const paths = configuredPaths(values);
   let file: string;
   if (target === "git-hook") file = exportGitHook(paths);
   else if (target === "cursor") file = exportCursorRules(paths, loadCompiled(paths));
   else file = exportAgentsMd(paths, loadCompiled(paths));
-  out(`書き出しました：${file}`);
+  out(t("cli.export.done", { file }));
   return 0;
 }
 
@@ -563,24 +546,24 @@ function cmdReviewContext(args: string[]): number {
     (f) => languageOf(f) && fs.existsSync(path.join(paths.root, f)) && !f.startsWith(".torus/"),
   );
   if (files.length === 0) {
-    out("レビュー対象のファイルはありません（対応言語の変更が見つかりませんでした）");
+    out(t("cli.review.noFiles"));
     return 0;
   }
 
   const result = check(paths, compiled, { paths: files });
-  out(`# レビューの材料（${files.length} ファイル）`);
+  out(t("cli.review.title", { count: files.length }));
   for (const file of files) {
     out();
     out(`## ${file}`);
     const layers = guessLayers(file);
-    out(`層：${layers.length ? layers.join("、") : "判定なし"}`);
+    out(t("cli.review.layers", { layers: layers.length ? layers.join(t("list.sep")) : t("cli.review.noLayers") }));
     out(reviewPointsFor(compiled, file));
     const mine = result.findings.filter((f) => f.file === file);
-    out("静的検査：");
-    if (mine.length === 0) out("- 指摘なし");
-    for (const f of mine) out(`- L${f.line} ${f.severity}${f.blocking ? " 必須" : ""} [${f.principle}] ${f.message}`);
+    out(t("cli.review.static"));
+    if (mine.length === 0) out(t("cli.review.noFindings"));
+    for (const f of mine) out(`- L${f.line} ${f.severity}${f.blocking ? ` ${t("label.mandatoryTag")}` : ""} [${f.principle}] ${findingMessage(f)}`);
   }
-  for (const e of result.errors) out(`注意：${e}`);
+  for (const e of result.errors) out(t("label.note", { text: displayNotice(e) }));
   if (inGit) {
     const diff = git(paths.root, ["diff", ref, "--", ...files]);
     const lines = diff.status === 0 ? diff.stdout.split("\n") : [];
@@ -588,9 +571,9 @@ function cmdReviewContext(args: string[]): number {
     out("## git diff");
     if (lines.length > 400) {
       out(lines.slice(0, 400).join("\n"));
-      out(`（400 行で打ち切りました。全体は ${lines.length} 行です）`);
+      out(t("cli.review.truncated", { total: lines.length }));
     } else {
-      out(lines.join("\n").trimEnd() || "（差分はありません。未追跡のファイルは上の一覧を参照してください）");
+      out(lines.join("\n").trimEnd() || t("cli.review.noDiff"));
     }
   }
   return 0;
@@ -638,7 +621,7 @@ async function main(argv: string[]): Promise<number> {
     case "help":
     case "--help":
     case "-h":
-      out(USAGE.trimEnd());
+      out(usage().trimEnd());
       return 0;
     case "init":
       return cmdInit(rest);
@@ -670,14 +653,40 @@ async function main(argv: string[]): Promise<number> {
       runMcpServer();
       return -1;
     default:
-      throw new Error(`不明なコマンドです：${command}（torus help で使い方を確認できます）`);
+      throw new Error(t("cli.err.unknownCommand", { command }));
   }
 }
 
+/** Strip just the product locale option, honoring the existing -- positional terminator. */
+function languageOption(argv: string[]): { args: string[]; lang?: Lang } {
+  const args: string[] = [];
+  let lang: Lang | undefined;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === "--") {
+      args.push(...argv.slice(i));
+      break;
+    }
+    if (arg !== "--lang" && !arg.startsWith("--lang=")) {
+      args.push(arg);
+      continue;
+    }
+    if (lang) throw new Error(t("cli.err.repeatedLanguage"));
+    const value = arg === "--lang" ? argv[++i] : arg.slice("--lang=".length);
+    if (value !== "en" && value !== "ja") throw new Error(t("cli.err.language"));
+    lang = value;
+  }
+  return { args, lang };
+}
+
+let language = resolveLanguage();
 try {
-  const code = await main(process.argv.slice(2));
+  const opts = languageOption(process.argv.slice(2));
+  language = opts.lang ?? language;
+  const code = await withLanguage(language, () => main(opts.args));
   if (code >= 0) process.exitCode = code;
 } catch (err) {
-  process.stderr.write(`torus: エラー：${(err as Error).message}\n`);
+  const message = withLanguage(language, () => t("cli.errorPrefix", { message: (err as Error).message }));
+  process.stderr.write(message + "\n");
   process.exitCode = 2;
 }

@@ -5,6 +5,9 @@ import path from "node:path";
 import { test } from "node:test";
 import { CLEAN_CODE, git, runCli, setupProject, SQL_VIOLATION, tmpDir, write } from "./helpers.ts";
 
+// This legacy suite asserts the original Japanese wording.
+process.env.TORUS_LANG = "ja";
+
 test("export git-hook：pre-commit を書き、自分のものでなければ上書きしない。git でなければエラー", () => {
   const { root } = setupProject();
   const notGit = runCli(["export", "git-hook", "--project", root]);

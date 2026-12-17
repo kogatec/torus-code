@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
+import { t } from "./i18n.ts";
 
 export type Level = "mandatory" | "default" | "advisory";
 export type Severity = "error" | "warning" | "info" | "hint";
@@ -61,7 +62,7 @@ function readYaml(file: string): unknown {
   try {
     return YAML.parse(fs.readFileSync(file, "utf8"));
   } catch (err) {
-    throw new Error(`${file} を読めません: ${(err as Error).message}`);
+    throw new Error(t("packs.err.read", { file, message: (err as Error).message }));
   }
 }
 
@@ -78,8 +79,8 @@ function optionalText(v: unknown): string | undefined {
 
 function loadPrinciple(file: string): Principle {
   const raw = readYaml(file) as Record<string, any>;
-  if (!raw || typeof raw.id !== "string") throw new Error(`${file}: id がありません`);
-  if (!LEVELS.includes(raw.level)) throw new Error(`${file}: level が不正です（${raw.level}）`);
+  if (!raw || typeof raw.id !== "string") throw new Error(t("packs.err.id", { file }));
+  if (!LEVELS.includes(raw.level)) throw new Error(t("packs.err.level", { file, level: String(raw.level) }));
   const checks = raw.checks ?? {};
   return {
     id: raw.id,
@@ -113,7 +114,7 @@ function loadRules(rulesDir: string): RuleDoc[] {
       const config = doc.toJS() as Record<string, any>;
       if (!config?.id) continue;
       const principle = config.metadata?.principle;
-      if (typeof principle !== "string") throw new Error(`${file}: ${config.id} に metadata.principle がありません`);
+      if (typeof principle !== "string") throw new Error(t("packs.err.link", { file, id: String(config.id) }));
       rules.push({
         id: config.id,
         language: config.language,
@@ -131,20 +132,20 @@ function loadRules(rulesDir: string): RuleDoc[] {
 /** dir のパックを読む。原則ファイルの欠け・ID の食い違い・存在しないルールへの参照はエラーにする */
 export function loadPack(dir: string): Pack {
   const meta = readYaml(path.join(dir, "pack.yaml")) as Record<string, any>;
-  if (!meta?.id) throw new Error(`${dir}/pack.yaml: id がありません`);
+  if (!meta?.id) throw new Error(t("packs.err.id", { file: `${dir}/pack.yaml` }));
   const order = asStringList(meta.principles);
   const principles = order.map((id) => {
     const file = path.join(dir, "principles", `${id}.yaml`);
-    if (!fs.existsSync(file)) throw new Error(`${meta.id}: 原則ファイル ${id}.yaml がありません`);
+    if (!fs.existsSync(file)) throw new Error(t("packs.err.noPrincipleFile", { pack: String(meta.id), id }));
     const p = loadPrinciple(file);
-    if (p.id !== id) throw new Error(`${file}: id が一致しません（${p.id}）`);
+    if (p.id !== id) throw new Error(t("packs.err.idMismatch", { file, id: p.id }));
     return p;
   });
   const rules = loadRules(path.join(dir, "rules"));
   const ruleIds = new Set(rules.map((r) => r.id));
   for (const p of principles) {
     for (const r of p.checks.static ?? []) {
-      if (!ruleIds.has(r)) throw new Error(`${meta.id}: ${p.id} が存在しないルール ${r} を参照しています`);
+      if (!ruleIds.has(r)) throw new Error(t("packs.err.noRule", { pack: String(meta.id), id: p.id, rule: r }));
     }
   }
   return {

@@ -1,0 +1,3726 @@
+{
+  "pack": {
+    "maintainable": {
+      "name": [
+        "保守性・長期運用重視型",
+        "Maintainability and Long-Term Operation"
+      ],
+      "description": [
+        "何年も、人が入れ替わっても、安全に変更し続けられるコードを書く",
+        "Write code that can keep being changed safely for years, even as team members come and go"
+      ],
+      "values.0": [
+        "責務の分離",
+        "Separation of responsibilities"
+      ],
+      "values.1": [
+        "依存の管理",
+        "Dependency management"
+      ],
+      "values.2": [
+        "テストの充実",
+        "Thorough tests"
+      ],
+      "values.3": [
+        "後方互換性",
+        "Backward compatibility"
+      ],
+      "values.4": [
+        "判断の記録",
+        "Recording decisions"
+      ],
+      "suited_for.0": [
+        "長期間運用する業務システム・SaaS",
+        "Business systems and SaaS that run for many years"
+      ],
+      "suited_for.1": [
+        "複数のチームや外部の利用者が使うライブラリ・API",
+        "Libraries and APIs used by multiple teams or external users"
+      ],
+      "suited_for.2": [
+        "メンバーの入れ替わりがあるプロダクト",
+        "Products where team members change over time"
+      ],
+      "tradeoffs.0": [
+        "テスト・型・文書の分だけ、最初の実装には時間がかかる",
+        "Tests, types, and docs take extra time up front"
+      ],
+      "tradeoffs.1": [
+        "構造を先に整えるため、試作段階では過剰になりやすい（phase: prototype では advisory の原則と info の検査を外す）",
+        "Structuring things first tends to be excessive during early prototyping (with phase: prototype, advisory principles and info-level checks are turned off)"
+      ],
+      "verification.rule_tests": [
+        "静的ルール74本すべて、テストケース（検出すべき例・検出してはいけない例）を通過（ast-grep 0.45.3）",
+        "All 74 static rules pass their test cases (cases that must be flagged and cases that must not be flagged) (ast-grep 0.45.3)"
+      ],
+      "verification.effect": [
+        "未評価（評価の仕組みを作ってから測る）",
+        "Not evaluated (to be measured after an evaluation mechanism is built)"
+      ],
+      "verification.evidence": [
+        "ESLint・Pylint など既存ツールの対応ルールへの参照のみ。リポジトリからの根拠は Phase 3 で付ける",
+        "Only references to corresponding rules in existing tools such as ESLint and Pylint. Evidence from repositories will be added in Phase 3."
+      ]
+    },
+    "security-resilience": {
+      "name": [
+        "セキュリティ・障害耐性重視型",
+        "Security and failure resilience"
+      ],
+      "description": [
+        "攻撃と障害の両方に対して、壊れにくく、壊れても被害が広がらないコードを書く",
+        "Write code that resists both attacks and failures, and keeps the damage contained when something does break"
+      ],
+      "values.0": [
+        "入力の検証",
+        "Input validation"
+      ],
+      "values.1": [
+        "秘密情報の保護",
+        "Protection of secrets"
+      ],
+      "values.2": [
+        "最小権限",
+        "Least privilege"
+      ],
+      "values.3": [
+        "障害の封じ込め",
+        "Containment of failures"
+      ],
+      "values.4": [
+        "データの整合性",
+        "Data integrity"
+      ],
+      "suited_for.0": [
+        "個人情報・決済・認証を扱うサービス",
+        "Services that handle personal data, payments, or authentication"
+      ],
+      "suited_for.1": [
+        "外部 API に多く依存するバックエンド",
+        "Backends that depend heavily on external APIs"
+      ],
+      "suited_for.2": [
+        "本番運用中・運用予定のプロダクト",
+        "Products in production or planned for production"
+      ],
+      "tradeoffs.0": [
+        "入口での検証や失敗時の処理が増えるため、コード量は増える",
+        "Validation at entry points and failure handling add code"
+      ],
+      "tradeoffs.1": [
+        "試作段階では過剰に感じることがある（phase: prototype では advisory の原則と info の検査を外す）",
+        "May feel excessive in early prototypes (with phase: prototype, advisory principles and info-level checks are turned off)"
+      ],
+      "verification.rule_tests": [
+        "静的ルール102本すべて、テストケース（検出すべき例・検出してはいけない例）を通過（ast-grep 0.45.3）",
+        "All 102 static rules pass their test cases (cases that should be flagged and cases that should not) with ast-grep 0.45.3"
+      ],
+      "verification.effect": [
+        "未評価（評価の仕組みを作ってから測る）",
+        "Not evaluated (to be measured after an evaluation mechanism is built)"
+      ],
+      "verification.evidence": [
+        "CWE など標準への参照のみ。リポジトリからの根拠は Phase 3 で付ける",
+        "References to standards such as CWE only. Evidence from repositories is to be added in Phase 3"
+      ]
+    },
+    "simple-readable": {
+      "name": [
+        "シンプル・可読性重視型",
+        "Simple and readable"
+      ],
+      "description": [
+        "初めて読む人が、上から順に読むだけで理解できるコードを書く",
+        "Write code that a first-time reader can understand by reading it from top to bottom."
+      ],
+      "values.0": [
+        "短い関数",
+        "Short functions"
+      ],
+      "values.1": [
+        "浅い入れ子",
+        "Shallow nesting"
+      ],
+      "values.2": [
+        "意味の分かる名前",
+        "Names that explain themselves"
+      ],
+      "values.3": [
+        "素直な書き方",
+        "Plain, straightforward code"
+      ],
+      "values.4": [
+        "不要な抽象化をしない",
+        "No unnecessary abstraction"
+      ],
+      "suited_for.0": [
+        "少人数で速く動かしたいプロダクト・試作",
+        "Small teams that need to build products and prototypes quickly"
+      ],
+      "suited_for.1": [
+        "メンバーの入れ替わりが多いチーム",
+        "Teams where members change often"
+      ],
+      "suited_for.2": [
+        "学習用・社内ツール",
+        "Learning projects and internal tools"
+      ],
+      "tradeoffs.0": [
+        "拡張の余地を先に作らないため、大きな変更のときに構造を作り直すことがある",
+        "Extension points are not built in advance, so large changes may require restructuring the code."
+      ],
+      "tradeoffs.1": [
+        "抽象化を後回しにするので、規模が大きくなったら保守性・長期運用重視型を副スタイルに加えるとよい",
+        "Abstraction is deferred. Once the codebase grows, consider adding the maintainability and long-term operation style as a secondary style."
+      ],
+      "verification.rule_tests": [
+        "静的ルール67本すべて、テストケース（検出すべき例・検出してはいけない例）を通過（ast-grep 0.45.3）",
+        "All 67 static rules pass their test cases (examples that must be flagged and examples that must not be flagged) with ast-grep 0.45.3."
+      ],
+      "verification.effect": [
+        "未評価（評価の仕組みを作ってから測る）",
+        "Not evaluated (to be measured after an evaluation mechanism is built)"
+      ],
+      "verification.evidence": [
+        "ESLint・Pylint など既存ツールの対応ルールへの参照のみ。リポジトリからの根拠は Phase 3 で付ける",
+        "References only to matching rules in existing tools such as ESLint and Pylint. Evidence from repositories will be added in Phase 3."
+      ]
+    }
+  },
+  "principle": {
+    "MNT-API-005": {
+      "title": [
+        "公開している API は互換性を守り、壊すときは移行期間を置く",
+        "Keep public APIs compatible, and when breaking them, provide a migration period"
+      ],
+      "summary": [
+        "公開 API・データ形式を変えるときは後方互換を保ち、壊すなら非推奨の期間と移行手順を用意する",
+        "When changing a public API or data format, keep it backward compatible; if you must break it, provide a deprecation period and migration steps"
+      ],
+      "not_when.0": [
+        "まだ誰にも公開していない API",
+        "APIs that have not been released to anyone yet"
+      ],
+      "rationale": [
+        "利用者のいる API を突然変えると、利用者側が一斉に壊れる。 移行期間を置けば、利用者は自分の都合で移行できる。",
+        "Suddenly changing an API that people already use breaks all of its users at once. A migration period lets users migrate on their own schedule."
+      ],
+      "checks.external.0.rule": [
+        "TypeScript の公開 API の差分",
+        "Differences in the TypeScript public API"
+      ],
+      "checks.external.1.rule": [
+        "griffe check で Python の公開 API の破壊的変更を検出",
+        "Detect breaking changes in the Python public API with griffe check"
+      ],
+      "checks.external.2.rule": [
+        "HTTP API の破壊的変更を検出",
+        "Detect breaking changes in HTTP APIs"
+      ],
+      "checks.review": [
+        "公開している関数・型・エンドポイント・DB のカラム・イベントの形式を、削除・改名・意味の変更をしていないか。 するなら、非推奨の印（@deprecated など）・移行先・削除予定の版が書かれているか。 DB のスキーマ変更は、新旧のコードが両方動く順序（追加 → 移行 → 削除）になっているか",
+        "Check whether public functions, types, endpoints, DB columns, or event formats have been removed, renamed, or changed in meaning. If so, check that a deprecation marker (such as @deprecated), the replacement, and the planned removal version are documented. For DB schema changes, check that the order lets old and new code both work (add, migrate, then remove)."
+      ],
+      "checks.tests": [
+        "旧い形式のリクエスト・データで、引き続き動くことを確かめる",
+        "Confirm that old-format requests and data still work."
+      ]
+    },
+    "MNT-CHANGE-015": {
+      "title": [
+        "変更は小さく、目的ごとに分ける",
+        "Keep changes small, and separate them by purpose"
+      ],
+      "summary": [
+        "1つの変更には1つの目的だけを入れ、リファクタリングと振る舞いの変更を混ぜない",
+        "Put only one purpose in each change, and don't mix refactoring with behavior changes"
+      ],
+      "rationale": [
+        "目的の違う変更が混ざると、レビューで見落としが増え、問題が起きたときに一部だけ戻すこともできない。 小さく分ければ、それぞれを確実に確かめて、安全に戻せる。",
+        "When changes with different purposes are mixed, reviewers miss more problems, and when something goes wrong you cannot roll back just one part. Small, separate changes can each be verified reliably and rolled back safely."
+      ],
+      "checks.external.0.rule": [
+        "変更行数が多い差分に警告（例：400 行超）",
+        "Warn on diffs with many changed lines (e.g., more than 400 lines)"
+      ],
+      "checks.review": [
+        "今回の変更に、依頼と関係のない整形・改名・リファクタリングが混ざっていないか。 リファクタリングと振る舞いの変更が同じコミットに入っていないか",
+        "Check whether the change includes formatting, renames, or refactoring that is unrelated to the request. Check whether refactoring and behavior changes are in the same commit."
+      ],
+      "checks.tests": [
+        "リファクタリングだけのコミットでは、既存のテストを変えずに通ることを確かめる",
+        "For a refactoring-only commit, confirm that existing tests pass without modification."
+      ]
+    },
+    "MNT-CONFIG-008": {
+      "title": [
+        "環境ごとに変わる値は、コードではなく設定に置く",
+        "Keep values that vary by environment in configuration, not in code"
+      ],
+      "summary": [
+        "接続先・認証情報・機能の切り替えは設定から読み、起動時にまとめて検証する",
+        "Read endpoints, credentials, and feature switches from configuration, and validate them all together at startup"
+      ],
+      "not_when.0": [
+        "環境によらず変わらない値（公開の仕様書の URL など）",
+        "Values that do not change across environments (such as the URL of a public specification)"
+      ],
+      "rationale": [
+        "接続先がコードに散らばっていると、環境を増やすたびにコードを書き換えることになり、本番を指したまま検証する事故も起きる。 設定を1か所で読み、起動時に検証すれば、足りない設定にすぐ気づける。",
+        "When connection targets are scattered through the code, every new environment means rewriting code, and accidents such as testing against production can happen. Reading configuration in one place and validating it at startup catches missing settings immediately."
+      ],
+      "checks.review": [
+        "設定を読む場所が1か所にまとまっているか（コードのあちこちで process.env / os.environ / std::env::var / os.Getenv / System.getenv などを読んでいないか）。必須の設定がないとき起動時に止まるか",
+        "Check that configuration is read from one place, with no process.env / os.environ / std::env::var / os.Getenv / System.getenv scattered through the code. Check that the program stops at startup when a required setting is missing."
+      ],
+      "checks.tests": [
+        "必須の設定が欠けているとき、起動時に分かりやすいエラーで止まることを確かめる",
+        "Confirm that when a required setting is missing, the program stops at startup with a clear error."
+      ]
+    },
+    "MNT-DEP-002": {
+      "title": [
+        "依存の向きを一方向に保つ",
+        "Keep dependencies flowing in one direction"
+      ],
+      "summary": [
+        "依存は「画面・API → 業務ロジック → データ」の一方向にし、逆向きと循環を作らない",
+        "Make dependencies flow one way, from screens and APIs to business logic to data; don't create reverse or circular dependencies"
+      ],
+      "rationale": [
+        "依存が循環したり逆向きになったりすると、1か所の変更がどこまで波及するか読めなくなる。 一方向なら、下の層は上の層を気にせずに変更できる。",
+        "When dependencies become circular or point backward, it becomes impossible to predict how far a change in one place will spread. If they flow in one direction, lower layers can change without worrying about upper layers."
+      ],
+      "checks.external.0.rule": [
+        "層の決まり（profile.yaml の layers から生成）と循環の禁止",
+        "Layer rules (generated from the layers in profile.yaml) and prohibition of cycles"
+      ],
+      "checks.external.1.rule": [
+        "Python 版の層の決まりと循環の禁止",
+        "Layer rules and prohibition of cycles for the Python version"
+      ],
+      "checks.review": [
+        "業務ロジックが、Web フレームワークや DB ドライバの型に直接依存していないか",
+        "Check whether business logic depends directly on web framework or DB driver types."
+      ]
+    },
+    "MNT-DEPS-010": {
+      "title": [
+        "依存を固定し、非推奨の API を放置しない",
+        "Pin dependencies, and don't leave deprecated APIs in place"
+      ],
+      "summary": [
+        "依存はロックファイルで固定して定期的に更新し、非推奨の API は早めに置き換える",
+        "Pin dependencies in lock files and update them regularly, and replace deprecated APIs early"
+      ],
+      "rationale": [
+        "依存を固定しないと、同じコードでも環境によって動きが変わる。 非推奨の API や古い依存を放置すると、いつか一度に大量の書き換えを迫られる。",
+        "If dependencies are not pinned, the same code can behave differently in different environments. If deprecated APIs and old dependencies are left alone, you will eventually be forced into a massive rewrite all at once."
+      ],
+      "checks.external.0.rule": [
+        "ロックファイル（package-lock.json / pnpm-lock.yaml / uv.lock / poetry.lock）がコミットされている",
+        "Lock files (package-lock.json / pnpm-lock.yaml / uv.lock / poetry.lock) are committed"
+      ],
+      "checks.external.1.rule": [
+        "既知の脆弱性のある依存がない",
+        "No dependencies with known vulnerabilities"
+      ],
+      "checks.external.2.rule": [
+        "依存の更新が自動で提案される",
+        "Dependency updates are proposed automatically"
+      ],
+      "checks.review": [
+        "新しい依存を追加する場合、保守が続いているか・ライセンスが問題ないか・標準ライブラリで代わりにならないか",
+        "When adding a new dependency, check whether it is still actively maintained, whether its license is acceptable, and whether the standard library can do the job instead."
+      ]
+    },
+    "MNT-DOC-014": {
+      "title": [
+        "公開する部品と、設計の判断を文書に残す",
+        "Document public components and design decisions"
+      ],
+      "summary": [
+        "公開関数・クラスに説明を書き、設計上の判断は理由と却下した案を記録する",
+        "Write descriptions for public functions and classes, and record the reasons and rejected alternatives for design decisions"
+      ],
+      "not_when.0": [
+        "名前と型だけで十分に分かる小さな関数",
+        "Small functions whose name and types make them clear enough"
+      ],
+      "rationale": [
+        "コードから分かるのは「どうなっているか」まで。「なぜそうしたか」を残さないと、 後の人は理由を知らずに前提を壊すか、怖くて何も変えられなくなる。",
+        "Code shows only what is happening, not why. Without a record of why it was done that way, later developers may break assumptions without knowing the reason, or become too afraid to change anything."
+      ],
+      "checks.review": [
+        "設計を変える判断（ライブラリの選定・データ構造の変更・トレードオフ）について、理由が .torus/decisions.md や ADR に書かれているか",
+        "For decisions that change the design (choice of library, change of data structure, trade-offs), check whether the reasons are recorded in .torus/decisions.md or an ADR."
+      ]
+    },
+    "MNT-ERR-007": {
+      "title": [
+        "エラーは型で区別し、メッセージの文字列で判別しない",
+        "Distinguish errors by type, not by message text"
+      ],
+      "summary": [
+        "エラーは種類ごとのクラスかコードで投げ、受け取る側も型やコードで判別する",
+        "Throw errors as a class or code for each kind, and have callers tell them apart by type or code"
+      ],
+      "rationale": [
+        "メッセージで判別すると、文言を直しただけでエラー処理が壊れる。 型やコードで区別すれば、どんなエラーがあり得るかも読み取れる。",
+        "Telling errors apart by message breaks error handling as soon as the wording changes. Distinguishing by type or code also makes clear what errors are possible."
+      ],
+      "checks.review": [
+        "呼び出し側が処理を分ける必要のあるエラーに、専用の型かコードがあるか",
+        "Check whether errors that callers need to handle differently have their own type or code."
+      ],
+      "checks.tests": [
+        "エラーの種類ごとに、呼び出し側が正しく処理を分けることを確かめる",
+        "For each kind of error, confirm that callers handle each one correctly."
+      ]
+    },
+    "MNT-LOG-011": {
+      "title": [
+        "運用中に原因を調べられるように記録する",
+        "Record information so that causes can be investigated in operation"
+      ],
+      "summary": [
+        "記録は構造化ロガーで行い、リクエストごとの ID と、判断に必要な文脈を付ける",
+        "Log with a structured logger, and attach a request ID and the context needed for judgment"
+      ],
+      "not_when.0": [
+        "CLI の標準出力（利用者への表示）",
+        "CLI standard output (display to users)"
+      ],
+      "rationale": [
+        "本番で起きた問題は、手元で再現できないことが多く、記録だけが手がかりになる。 構造化して ID でつなげば、1つのリクエストの流れを後から追える。",
+        "Problems that happen in production are often impossible to reproduce locally, so logs are the only clue. If logs are structured and linked by ID, the flow of a single request can be traced afterward."
+      ],
+      "checks.review": [
+        "エラーの記録に、原因を調べるのに必要な文脈（対象の ID・入力の概要）があるか。秘密情報を含めていないか（SEC-LEAK-006）",
+        "Check that error logs include the context needed to investigate the cause (the ID of the target and an outline of the input). Check that no secret information is included (SEC-LEAK-006)."
+      ],
+      "checks.tests": [
+        "エラーが起きたとき、リクエスト ID 付きで記録されることを確かめる",
+        "When an error occurs, confirm that it is logged with a request ID."
+      ]
+    },
+    "MNT-MOD-001": {
+      "title": [
+        "モジュールは変わる理由ごとに分ける",
+        "Split modules by the reasons they change"
+      ],
+      "summary": [
+        "1つのモジュールには1つの変わる理由だけを置き、400行を超えたら分割を検討する",
+        "Give each module only one reason to change, and consider splitting it once it exceeds 400 lines"
+      ],
+      "not_when.0": [
+        "自動生成されたファイル",
+        "Auto-generated files"
+      ],
+      "rationale": [
+        "変わる理由が違うコードが同じファイルにあると、ある変更が無関係な機能を壊しやすい。 分けておけば、変更の影響範囲がファイルの境界で読める。",
+        "When code that changes for different reasons lives in the same file, a change in one place easily breaks unrelated features. If they are separated, the scope of a change can be read from the file boundaries."
+      ],
+      "checks.review": [
+        "1つの変更依頼で、無関係に見える複数のモジュールを同時に直していないか（責務の境界がずれている兆候）",
+        "Check whether a single change request modifies several seemingly unrelated modules at once, which is a sign that responsibility boundaries are misplaced."
+      ]
+    },
+    "MNT-SIDE-012": {
+      "title": [
+        "外部とのやり取りを端に寄せ、中心の処理を純粋に保つ",
+        "Push external interactions to the edges and keep the core processing pure"
+      ],
+      "summary": [
+        "通信・ファイル・DB などの外部とのやり取りは端に寄せ、業務の判断は入力から結果を返す関数にする",
+        "Move communication, files, DB, and other external interactions to the edges; make business decisions functions that take input and return results"
+      ],
+      "rationale": [
+        "外部とのやり取りが混ざった処理は、テストのたびにその準備が必要になり、再利用もしにくい。 判断の部分を純粋な関数にすれば、速く確実にテストでき、組み替えも容易になる。",
+        "Processing that mixes external interactions requires setup for every test and is hard to reuse. If the decision part is a pure function, it can be tested quickly and reliably, and recombined easily."
+      ],
+      "checks.review": [
+        "業務の判断（計算・条件分岐）と、DB や API の呼び出しが同じ関数に混ざっていないか",
+        "Check whether business decisions (calculations and conditional branching) are mixed in the same function as DB or API calls."
+      ],
+      "checks.tests": [
+        "業務の判断の部分を、外部を使わずに単体でテストする",
+        "Unit-test the business decision part without using any external dependencies."
+      ]
+    },
+    "MNT-STATE-013": {
+      "title": [
+        "共有される書き換え可能な状態を避ける",
+        "Avoid shared, mutable state"
+      ],
+      "summary": [
+        "グローバル変数・モジュールの可変な状態・変更できる既定値を使わず、状態は引数かオブジェクトで受け渡す",
+        "Don't use global variables, mutable module state, or mutable default values; pass state through arguments or objects"
+      ],
+      "rationale": [
+        "どこからでも書き換えられる状態は、値がいつ・どこで変わったかを追えず、テストどうしも干渉する。 Python の変更できる既定値は、呼び出しのたびに共有されるため、典型的な不具合の原因になる。",
+        "State that can be changed from anywhere makes it impossible to trace when and where a value changed, and tests interfere with each other. In Python, a mutable default value is shared across calls, which is a classic source of bugs."
+      ],
+      "checks.review": [
+        "シングルトンやモジュールのキャッシュに、リクエストごとの状態を入れていないか",
+        "Check whether singletons or module caches hold per-request state."
+      ],
+      "checks.tests": [
+        "同じ関数を続けて呼んでも、前の呼び出しの影響を受けないことを確かめる",
+        "Confirm that calling the same function repeatedly is not affected by previous calls."
+      ]
+    },
+    "MNT-TEST-003": {
+      "title": [
+        "振る舞いの変更には、それを確かめるテストを付ける",
+        "Add tests that verify any change in behavior"
+      ],
+      "summary": [
+        "機能追加・バグ修正には、結果を assert で確かめるテストを必ず付ける",
+        "Every feature addition or bug fix must come with a test that verifies the result with an assertion"
+      ],
+      "not_when.0": [
+        "振る舞いを変えないリファクタリング（既存のテストが通ることで確かめる）",
+        "Refactoring that does not change behavior (verified by existing tests passing)"
+      ],
+      "rationale": [
+        "テストのない振る舞いは、次の変更で壊れても誰も気づかない。 何も確かめないテストは、通っていても安心の根拠にならない。",
+        "Behavior without tests will break on the next change, and nobody will notice. A test that verifies nothing is not a basis for confidence, even when it passes."
+      ],
+      "checks.external.0.rule": [
+        "変更した行のテストカバレッジ（例：80% 以上）",
+        "Test coverage of changed lines (e.g., 80% or more)"
+      ],
+      "checks.review": [
+        "バグ修正に、そのバグを再現するテスト（修正前は失敗するもの）が付いているか",
+        "For a bug fix, check whether it comes with a test that reproduces the bug (one that fails before the fix)."
+      ],
+      "checks.tests": [
+        "新しい振る舞いの正常系と、少なくとも1つの異常系を確かめる",
+        "Verify the normal case of the new behavior and at least one error case."
+      ]
+    },
+    "MNT-TEST-004": {
+      "title": [
+        "テストは独立させ、毎回同じ結果になるようにする",
+        "Keep tests independent and make their results repeatable"
+      ],
+      "summary": [
+        "テストは時刻・乱数・通信・実行順に頼らず、.only や理由のない skip を残さない",
+        "Don't rely on time, random numbers, network, or execution order in tests, and don't leave .only or unexplained skips"
+      ],
+      "rationale": [
+        "ときどき失敗するテストは、やがて誰も結果を信じなくなり、本当の失敗も見逃される。 .only や skip が残ると、テストが実行されていないことに気づけない。",
+        "Tests that fail intermittently eventually stop being trusted, and real failures get missed. If .only or skip is left in place, you cannot notice that tests are not running."
+      ],
+      "checks.review": [
+        "テストが実際の外部サービスや現在時刻に依存していないか。テスト同士がデータを共有していないか",
+        "Check whether tests depend on real external services or the current time. Check whether tests share data with each other."
+      ],
+      "checks.tests": [
+        "テストを順番を変えて実行しても（pytest-randomly など）、結果が変わらないことを確かめる",
+        "Confirm that results do not change when tests run in a different order (for example with pytest-randomly)."
+      ]
+    },
+    "MNT-TODO-009": {
+      "title": [
+        "後回しにした作業は、追跡できる形で残す",
+        "Leave postponed work in a trackable form"
+      ],
+      "summary": [
+        "TODO / FIXME には担当者か課題番号を書き、課題管理で追跡する",
+        "Write an owner or issue number on each TODO / FIXME, and track them in the issue tracker"
+      ],
+      "rationale": [
+        "誰のものでもない TODO は、ほとんど直されないまま積み上がる。 課題番号があれば、優先度を付けて計画に載せられる。",
+        "A TODO that belongs to no one piles up and is rarely fixed. With an issue number, it can be prioritized and put into the plan."
+      ],
+      "checks.review": [
+        "今回の変更で直すべきもの（明らかな不具合）を TODO で先送りしていないか",
+        "Check whether the change postpones something that should be fixed now (an obvious bug) by leaving a TODO."
+      ]
+    },
+    "MNT-TYPE-006": {
+      "title": [
+        "境界の型を明示する",
+        "Make boundary types explicit"
+      ],
+      "summary": [
+        "any を使わず、公開関数の引数と戻り値に型を書く",
+        "Don't use any; write types for the arguments and return values of public functions"
+      ],
+      "not_when.0": [
+        "型定義のない外部ライブラリとの接点（unknown で受けて、すぐに絞り込む）",
+        "Boundaries with external libraries that have no type definitions (receive the value as unknown and narrow it immediately)"
+      ],
+      "rationale": [
+        "型は、変更したときに影響を受ける場所を機械が教えてくれる仕組み。 any や型のない境界があると、その先の変更の影響を誰も検出できない。",
+        "Types are a mechanism that tells the machine where a change will have an effect. Without types at the boundaries, or with any, no one can detect the impact of later changes."
+      ],
+      "checks.external.1.rule": [
+        "--strict（または pyright の strict）",
+        "--strict (or pyright's strict mode)"
+      ],
+      "checks.review": [
+        "型アサーション（as / cast）で、検証せずに型を決めつけていないか",
+        "Check whether type assertions (as / cast) decide a type without verifying it."
+      ]
+    },
+    "RES-ASYNC-013": {
+      "title": [
+        "非同期処理を放置しない",
+        "Do not leave async work unhandled"
+      ],
+      "summary": [
+        "Promise / Task は必ず待つか、失敗の処理を付ける",
+        "Always await Promises and Tasks, or attach failure handling to them"
+      ],
+      "rationale": [
+        "待たない Promise / Task の失敗は、誰にも処理されずに消えるか、プロセスを落とす。 処理の順序も保証されず、再現しにくい不具合になる。",
+        "A Promise or Task that nobody waits for can have its failure go unhandled, silently disappear, or crash the process. Processing order is not guaranteed either, which makes bugs hard to reproduce."
+      ],
+      "checks.review": [
+        "バックグラウンド処理を始める場合、失敗の記録と、終了時の後始末があるか",
+        "When background work is started, there is failure logging and cleanup on completion"
+      ],
+      "checks.tests": [
+        "非同期処理が失敗したとき、エラーが記録される（黙って消えない）ことを確かめる",
+        "When async work fails, confirm the error is recorded and not silently lost"
+      ]
+    },
+    "RES-DATA-015": {
+      "title": [
+        "途中で失敗しても、データが中途半端な状態で残らないようにする",
+        "Do not leave data half-written when a failure happens midway"
+      ],
+      "summary": [
+        "複数の書き込みはトランザクションでまとめ、外部への副作用には冪等キーを付ける",
+        "Group multiple writes in a transaction, and add idempotency keys to external side effects"
+      ],
+      "rationale": [
+        "2つ目の書き込みで失敗すると、1つ目だけが残った不整合な状態になる。 不整合なデータは、あとで見つけて直すのが最も難しい障害の1つ。",
+        "If the second write fails, only the first remains, leaving the state inconsistent. Inconsistent data is one of the hardest failures to find and fix later."
+      ],
+      "checks.review": [
+        "1つの操作で複数の行・テーブルに書き込む場合、トランザクションでまとめているか。 DB とメール送信・決済など外部への副作用を組み合わせる場合、二重実行や片方だけの成功に備えているか（冪等キー、アウトボックスなど）。 同時に更新されたときの扱い（楽観ロックなど）が決まっているか",
+        "When one operation writes to multiple rows or tables, the writes are grouped in a transaction. When DB writes are combined with external side effects such as email or payments, double execution and one-sided success are handled (idempotency keys, outbox, etc.). The handling of concurrent updates (such as optimistic locking) is decided"
+      ],
+      "checks.tests": [
+        "2つ目の書き込みを失敗させたとき、1つ目が取り消されることを確かめる。同じリクエストを2回送っても、結果が1回分になることを確かめる",
+        "When the second write is forced to fail, confirm the first write is rolled back. Confirm that sending the same request twice results in the effect of one execution"
+      ]
+    },
+    "RES-ERR-010": {
+      "title": [
+        "エラーを握りつぶさない",
+        "Do not swallow errors"
+      ],
+      "summary": [
+        "捕まえたエラーは、記録・投げ直し・利用者への通知のどれかをする",
+        "For every caught error, log it, rethrow it, or notify the user"
+      ],
+      "not_when.0": [
+        "無視が正しい場合（理由をコメントに書けば、検査は通る）",
+        "Ignoring the error is correct (the check passes if the reason is written in a comment)"
+      ],
+      "rationale": [
+        "握りつぶしたエラーは、データの欠損や不整合として、ずっと後に別の場所で見つかる。 そのときには原因をたどれない。",
+        "A swallowed error surfaces later as data loss or inconsistency, somewhere else, and by then its cause cannot be traced."
+      ],
+      "checks.review": [
+        "catch でエラーを記録だけして処理を続けていないか（続けてよい理由があるか）。広すぎる型で捕まえていないか",
+        "A catch that only logs an error and then continues is justified (or there is a reason to continue). The catch is not too broad in the error types it handles"
+      ],
+      "checks.tests": [
+        "依存先がエラーを返したとき、呼び出し元にエラーが伝わる（成功扱いにならない）ことを確かめる",
+        "When a dependency returns an error, confirm the error reaches the caller and is not treated as success"
+      ]
+    },
+    "RES-ISO-014": {
+      "title": [
+        "依存先が落ちたときの振る舞いを決め、影響を閉じ込める",
+        "Decide how to behave when a dependency fails, and contain the impact"
+      ],
+      "summary": [
+        "外部依存ごとに、落ちたときの振る舞い（縮退・代替・明確なエラー）を決める",
+        "For each external dependency, decide its fallback behavior when it fails: degrade, substitute, or return a clear error"
+      ],
+      "rationale": [
+        "必須でない機能（おすすめ表示など）の依存先が落ちただけで、ページ全体が表示できなくなることが多い。 落ちたときの振る舞いを先に決めておけば、影響をその機能だけに留められる。",
+        "Failure of a non-essential dependency, such as recommendations, often takes down the whole page. If the behavior is decided in advance, the impact stays limited to that feature."
+      ],
+      "checks.review": [
+        "新しい外部依存について、必須か任意かが決まっているか。 任意の依存が失敗したとき、縮退して処理を続けているか（Promise.allSettled など）。 必須の依存が失敗したとき、明確なエラーを返しているか。 失敗が続く依存への呼び出しを一時的に止める仕組み（サーキットブレーカー）が要るか",
+        "For each new external dependency, it is decided whether it is required or optional. When an optional dependency fails, processing continues in degraded form (such as Promise.allSettled). When a required dependency fails, a clear error is returned. Whether a circuit breaker is needed to temporarily stop calls to a dependency that keeps failing is decided"
+      ],
+      "checks.tests": [
+        "各外部依存をエラー・タイムアウトにしたとき、決めた振る舞い（縮退・エラー）になることを確かめる",
+        "Make each external dependency fail with an error or timeout, and confirm the decided behavior (degraded result or error) occurs"
+      ]
+    },
+    "RES-RETRY-012": {
+      "title": [
+        "リトライは、繰り返しても安全な操作だけに、回数の上限と間隔の伸長を付けて行う",
+        "Retry only operations that are safe to repeat, with a retry limit, exponential backoff, and jitter"
+      ],
+      "summary": [
+        "リトライは冪等な操作だけ、上限回数・指数バックオフ・ジッター付きで行う",
+        "Retry only idempotent operations, with a maximum number of attempts, exponential backoff, and jitter"
+      ],
+      "rationale": [
+        "上限のないリトライは、相手が落ちているときに負荷をかけ続け、復旧を妨げる。 冪等でない操作（支払いなど）を繰り返すと、二重に実行される。",
+        "Unbounded retries keep loading a failing service and prevent its recovery. Repeating non-idempotent operations such as payments executes them twice."
+      ],
+      "checks.review": [
+        "リトライする操作が冪等か（冪等キーがあるか）。 一時的なエラー（タイムアウト・5xx・429）だけをリトライし、4xx はリトライしていないか。 Retry-After を尊重しているか",
+        "The retried operation is idempotent (has an idempotency key). Only transient errors (timeouts, 5xx, 429) are retried, and 4xx errors are not. Retry-After is respected"
+      ],
+      "checks.tests": [
+        "一時的な失敗のあとに成功すること、失敗が続くと上限回数で止まること、400 ではリトライしないことを確かめる",
+        "Confirm that success after a transient failure works, that retries stop at the maximum count when failures persist, and that a 400 is not retried"
+      ]
+    },
+    "RES-TIMEOUT-011": {
+      "title": [
+        "外部への呼び出しには、必ずタイムアウトを付ける",
+        "Always set a timeout on calls to external services"
+      ],
+      "summary": [
+        "HTTP・DB・キューなど外部への呼び出しには必ずタイムアウトを付ける",
+        "Set a timeout on every call to an external service, including HTTP, DB, and queues"
+      ],
+      "rationale": [
+        "タイムアウトがないと、相手が応答しないだけで、待っている側の接続やスレッドが尽きる。 1つの依存先の遅れが、システム全体の停止に広がる。",
+        "Without timeouts, a single unresponsive dependency can exhaust connections or threads on the calling side. One dependency's slowness can then spread into an outage of the whole system."
+      ],
+      "checks.review": [
+        "HTTP クライアント・DB 接続プール・キューの受信に、接続と読み取りのタイムアウトが設定されているか（静的検査が見るのは fetch・requests・reqwest・net/http・Java の HttpClient など、主な HTTP クライアントだけ）",
+        "HTTP clients, DB connection pools, and queue consumers have connect and read timeouts set (static checks cover only major HTTP clients such as fetch, requests, reqwest, net/http, and Java HttpClient)"
+      ],
+      "checks.tests": [
+        "応答しない相手（テスト用の遅延サーバー）に対して、決めた時間内にエラーで戻ることを確かめる",
+        "Against an unresponsive peer (a test server with artificial delay), confirm an error is returned within the decided time"
+      ]
+    },
+    "SEC-AUTHZ-007": {
+      "title": [
+        "権限の確認はサーバー側で、すべての操作に対して行い、迷ったら拒否する",
+        "Check authorization on the server for every operation; deny by default and deny when in doubt"
+      ],
+      "summary": [
+        "権限はサーバー側で毎回確かめ、既定は拒否、確認に失敗したら拒否する",
+        "Check permissions on the server every time; deny by default, and deny if the check itself fails"
+      ],
+      "rationale": [
+        "画面で隠すだけの制限は、API を直接呼べば回避できる。 既定を許可にすると、確認を書き忘れた操作がすべて穴になる。",
+        "Restrictions that only hide things in the UI can be bypassed by calling the API directly. If the default is allow, every operation whose check was forgotten becomes a hole."
+      ],
+      "checks.review": [
+        "新しいエンドポイント・操作のすべてに権限の確認があるか。 対象のデータが本人（または所属組織）のものか、ID だけで判断していないか。 権限の確認で例外が起きたとき、許可ではなく拒否になるか",
+        "Every new endpoint and operation has a permission check. The target data is confirmed to belong to the user (or their organization), not decided from an ID alone. If an exception occurs during the permission check, the result is deny, not allow"
+      ],
+      "checks.tests": [
+        "他人のリソース ID を指定すると 403 / 404 になること、未ログインで 401 になることを、エンドポイントごとに確かめる",
+        "For each endpoint, confirm that specifying another user's resource ID returns 403 or 404, and that unauthenticated requests return 401"
+      ]
+    },
+    "SEC-CRYPTO-008": {
+      "title": [
+        "暗号・乱数・通信は、安全な標準の方法を使い、既定の安全設定を崩さない",
+        "Use standard, secure methods for cryptography, random numbers, and communication; do not weaken default safe settings"
+      ],
+      "summary": [
+        "秘密の値は暗号用乱数で作り、弱い暗号を使わず、TLS 検証を切らない",
+        "Generate secrets with a cryptographic random number generator, avoid weak ciphers, and never disable TLS verification"
+      ],
+      "not_when.0": [
+        "秘密ではない用途（ジッター、チェックサム、テストデータ）の乱数・ハッシュ",
+        "Random numbers and hashes for non-secret uses (jitter, checksums, test data)"
+      ],
+      "rationale": [
+        "Math.random や random は予測できるため、トークンに使うと推測される。 TLS 検証を切ると、通信を盗み見・改ざんされても気づけない。",
+        "Math.random and random are predictable, so tokens built with them can be guessed. With TLS verification disabled, eavesdropping or tampering goes unnoticed."
+      ],
+      "checks.review": [
+        "パスワードの保存に argon2 / scrypt / bcrypt を使っているか。暗号を自作していないか",
+        "Passwords are stored with argon2, scrypt, or bcrypt, and no custom cryptography is used"
+      ],
+      "checks.tests": [
+        "発行したトークンが十分な長さ（128 ビット以上）で、毎回異なることを確かめる",
+        "Confirm that issued tokens are long enough (at least 128 bits) and differ every time they are issued"
+      ]
+    },
+    "SEC-DESER-009": {
+      "title": [
+        "外から来たデータを、コードを実行しうる形式で読み込まない",
+        "Do not load external data in a format that can execute code"
+      ],
+      "summary": [
+        "外部データは JSON などで読み、pickle や安全でない YAML ローダーを使わない",
+        "Read external data as JSON or a similar format; do not use pickle or unsafe YAML loaders"
+      ],
+      "not_when.0": [
+        "自分で書き出し、改ざんされない場所にだけ置くデータ（その旨をコメントに書く）",
+        "Data you write yourself and store only where it cannot be tampered with (state this in a comment)"
+      ],
+      "rationale": [
+        "pickle などは、読み込むだけで任意のコードを実行できる。 データ専用の形式なら、中身はただの値として扱われる。",
+        "Formats such as pickle can run arbitrary code just by being loaded. With a data-only format, the content is handled as plain values."
+      ],
+      "checks.review": [
+        "キャッシュやキューなど、外から書き換えられうる場所のデータを、安全でない形式で読んでいないか",
+        "Data read from places others can modify, such as caches or queues, is not read in an unsafe format"
+      ],
+      "checks.tests": [
+        "不正な形式のデータを読み込むと、明確なエラーになることを確かめる",
+        "Confirm that loading malformed data produces a clear error"
+      ]
+    },
+    "SEC-INJ-002": {
+      "title": [
+        "SQL は文字列で組み立てず、値はパラメータで渡す",
+        "Do not build SQL by concatenating strings; pass values as parameters"
+      ],
+      "summary": [
+        "SQL に値を埋め込まず、プレースホルダかクエリビルダーで渡す",
+        "Never embed values in SQL; pass them as placeholders or through a query builder"
+      ],
+      "rationale": [
+        "値を文字列として埋め込むと、値の中身が SQL として解釈されうる。 パラメータで渡せば、ドライバが値とコードを分けて扱う。",
+        "If values are embedded as strings, their contents can be interpreted as SQL. Passing them as parameters lets the driver keep values and code separate."
+      ],
+      "checks.review": [
+        "動的に変わる部分（並び替えの列名など）は、許可リストから選んでいるか",
+        "For parts that change dynamically (such as sort column names), values are chosen from an allowlist"
+      ],
+      "checks.tests": [
+        "' OR '1'='1 などを入力しても、余分な行が返らないことを確かめる",
+        "Confirm that input such as ' OR '1'='1 does not return extra rows"
+      ]
+    },
+    "SEC-INJ-003": {
+      "title": [
+        "シェルや eval に、組み立てた文字列を渡さない",
+        "Do not pass assembled strings to a shell or eval"
+      ],
+      "summary": [
+        "コマンドは引数の配列で渡し、eval / new Function は使わない",
+        "Pass commands as argument arrays, and never use eval or new Function"
+      ],
+      "rationale": [
+        "シェルや eval に渡した文字列は、その中身がコードとして実行される。 コマンドと引数を分けて渡せば、引数はただの値として扱われる。",
+        "A string passed to a shell or eval is executed as code. Passing the command and its arguments separately treats the arguments as plain values."
+      ],
+      "checks.review": [
+        "外部の値をコマンドに渡す場合、許可リストか、引数の配列で渡しているか",
+        "When external values are passed to a command, use an allowlist or pass them in an argument array"
+      ],
+      "checks.tests": [
+        "; rm -rf や $(...) を含む値を渡しても、余分なコマンドが実行されないことを確かめる",
+        "Confirm that values containing '; rm -rf' or '$(...)' do not run extra commands"
+      ]
+    },
+    "SEC-IV-001": {
+      "title": [
+        "外部入力は境界で一度だけ検証し、内側では検証済みの型だけを扱う",
+        "Validate external input once at the boundary; handle only validated types inside"
+      ],
+      "summary": [
+        "外部入力は入口でスキーマ検証し、内側には検証済みの値だけを渡す",
+        "Validate external input against a schema at the entry point; pass only validated values inward"
+      ],
+      "not_when.0": [
+        "外部入力を受けない内部処理",
+        "Internal processing that receives no external input"
+      ],
+      "rationale": [
+        "検証があちこちに散らばると、検証漏れと二重検証が同時に起きる。 入口で型に変換すれば、内側のコードは不正な値を考えなくてよくなる。",
+        "Validation scattered across the code leads to both missed checks and duplicated checks. Converting to types at the entry point means inner code never has to handle invalid values."
+      ],
+      "checks.review": [
+        "新しく追加された外部入力の入口（API・CLI 引数・ファイル・キューのメッセージ）に、スキーマによる検証があるか",
+        "Every newly added external input entry point (API, CLI arguments, files, queue messages) has schema-based validation"
+      ],
+      "checks.tests": [
+        "型違い・範囲外・必須項目の欠落を入力し、明確なエラー（400 など）になることを確かめる",
+        "Send wrong types, out-of-range values, and missing required fields, and confirm a clear error (such as 400) is returned"
+      ]
+    },
+    "SEC-LEAK-006": {
+      "title": [
+        "秘密情報と内部の詳細を、ログや応答に出さない",
+        "Keep secrets and internal details out of logs and responses"
+      ],
+      "summary": [
+        "ログに秘密情報を出さず、応答にスタックトレースを含めない",
+        "Keep secrets out of logs, and do not include stack traces in responses"
+      ],
+      "rationale": [
+        "ログは多くの人とサービスが読むため、秘密情報が広がりやすい。 スタックトレースは、攻撃者に内部の構造を教えてしまう。",
+        "Logs are read by many people and services, so secrets spread easily. Stack traces reveal internal structure to attackers."
+      ],
+      "checks.review": [
+        "リクエスト全体やユーザーオブジェクトを丸ごとログに出していないか。エラー応答が一般的なメッセージと問い合わせ ID だけになっているか",
+        "Whole request or user objects are not logged in full, and error responses contain only a generic message and a request ID"
+      ],
+      "checks.tests": [
+        "例外を起こしたときの応答に、スタックトレースやファイルパスが含まれないことを確かめる",
+        "Confirm that responses to exceptions contain no stack traces or file paths"
+      ]
+    },
+    "SEC-PATH-004": {
+      "title": [
+        "外部から来たパスは、基準ディレクトリの内側に閉じ込める",
+        "Confine paths from external input inside the base directory"
+      ],
+      "summary": [
+        "外部入力のパスは resolve 後に基準ディレクトリの内側か確かめてから使う",
+        "Resolve external paths and confirm they are inside the base directory before using them"
+      ],
+      "rationale": [
+        "../ を含むパスを受け取ると、意図しないファイルを読み書きされる。 正規化したうえで基準ディレクトリの内側か確かめれば防げる。",
+        "Accepting paths that contain ../ lets attackers read or write unintended files. Normalizing the path and checking that it stays inside the base directory prevents this."
+      ],
+      "checks.review": [
+        "変数を経由してファイル操作に渡る外部入力も、内側か確かめているか（静的検査が見つけるのは、直接渡す場合など単純な場合だけ）",
+        "External input that reaches file operations through variables is also confined inside the base directory (static checks only catch simple cases, such as direct passing)"
+      ],
+      "checks.tests": [
+        "../../etc/passwd や絶対パス、URL エンコードした ../ を渡すと拒否されることを確かめる",
+        "Confirm that ../../etc/passwd, absolute paths, and URL-encoded ../ are rejected"
+      ]
+    },
+    "SEC-SECRET-005": {
+      "title": [
+        "秘密情報をコードに書かない",
+        "Do not write secrets in code"
+      ],
+      "summary": [
+        "鍵・パスワード・トークンは環境変数かシークレット管理から読む",
+        "Read keys, passwords, and tokens from environment variables or a secrets manager"
+      ],
+      "rationale": [
+        "コードに書いた秘密情報は、リポジトリの履歴に残り続け、消しても取り戻せない。 外から読み込めば、漏れたときに鍵を入れ替えるだけで済む。",
+        "Secrets written in code remain in repository history and cannot be fully removed. If they are loaded from outside, a leak only requires rotating the key."
+      ],
+      "checks.review": [
+        "設定ファイル・テスト・サンプルコードにも、本物の秘密情報が入っていないか",
+        "Config files, tests, and sample code do not contain real secrets"
+      ],
+      "checks.tests": [
+        "秘密情報の環境変数が無いとき、起動時に明確なエラーで止まることを確かめる",
+        "When a required secret environment variable is missing, confirm the app stops at startup with a clear error"
+      ]
+    },
+    "SIM-ABS-010": {
+      "title": [
+        "抽象化は、必要が2回以上現れてから行う",
+        "Add an abstraction only after the need appears twice"
+      ],
+      "summary": [
+        "実装が1つしかないインターフェースや、使われていない拡張ポイントを作らない",
+        "Don't create interfaces with a single implementation or extension points that nobody uses."
+      ],
+      "not_when.0": [
+        "テストのために差し替えが必要な境界（外部 API・時刻・乱数など）",
+        "Boundaries that must be swapped out for tests (external APIs, clocks, random numbers, etc.)"
+      ],
+      "not_when.1": [
+        "外部に公開するライブラリの API",
+        "The public API of a library that is published to others"
+      ],
+      "rationale": [
+        "将来のための抽象化は、多くの場合その将来が来ないか、来ても想定と違う形で来る。 早すぎる抽象化は、読む量と変更の手間を増やすだけになる。",
+        "Abstractions built for a future often never arrive, or arrive in a shape nobody expected. Premature abstraction only adds reading and change effort."
+      ],
+      "checks.review": [
+        "実装が1つしかない interface / 抽象クラス / Factory を新しく作っていないか。 使われていない設定項目・引数・フックを「将来のため」に足していないか。 同じ処理が2〜3回現れる前に、共通化していないか",
+        "Check that you have not added a new interface, abstract class, or factory that has only one implementation. Check that you have not added unused config options, arguments, or hooks 'for the future'. Check that you have not generalized code before the same logic has appeared two or three times."
+      ],
+      "checks.tests": [
+        "なし",
+        "None"
+      ]
+    },
+    "SIM-CLEVER-012": {
+      "title": [
+        "巧妙な書き方より、素直な書き方を選ぶ",
+        "Prefer plain code over clever code"
+      ],
+      "summary": [
+        "入れ子の三項演算子・ビット演算の小技・for が2つ以上の内包表記を使わない",
+        "Don't use nested ternaries, bit-manipulation tricks, or comprehensions with two or more for clauses."
+      ],
+      "not_when.0": [
+        "計測して速度が必要と分かった箇所（理由をコメントに書く）",
+        "Places where measurement showed that speed matters (explain the reason in a comment)"
+      ],
+      "rationale": [
+        "短く書けても、読む人が頭の中で展開しないと分からない書き方は、読む時間を増やす。 コードは書く回数より読まれる回数の方がずっと多い。",
+        "Code that is short but must be mentally expanded before it makes sense takes more time to read. Code is read far more often than it is written."
+      ],
+      "checks.review": [
+        "1行に詰め込みすぎて、途中の値に名前がない式がないか",
+        "Check that no line packs so much logic in that intermediate values are left without names."
+      ],
+      "checks.tests": [
+        "なし",
+        "None"
+      ]
+    },
+    "SIM-COMMENT-013": {
+      "title": [
+        "コメントには「なぜ」を書き、古いコードをコメントで残さない",
+        "Write comments that explain why, and don't leave old code in comments"
+      ],
+      "summary": [
+        "コメントは理由を書く。何をするかはコードと名前で表し、コメントアウトしたコードは消す",
+        "Comments should explain why. Express what the code does with code and names, and delete commented-out code."
+      ],
+      "rationale": [
+        "コードを言い換えただけのコメントは、コードが変わると嘘になる。 コードから読み取れない理由（制約・経緯・選ばなかった案）こそ、コメントにしか残せない。",
+        "A comment that only restates the code becomes false when the code changes. Reasons that cannot be read from the code, such as constraints, history, or rejected options, can only be recorded in comments."
+      ],
+      "checks.review": [
+        "コードをそのまま言い換えたコメントがないか。分かりにくい判断（回避策・性能上の理由）に理由が書かれているか",
+        "Check for comments that merely restate the code. Check that non-obvious decisions, such as workarounds or performance reasons, are explained."
+      ],
+      "checks.tests": [
+        "なし",
+        "None"
+      ]
+    },
+    "SIM-COND-006": {
+      "title": [
+        "複雑な条件式には名前を付ける",
+        "Name complex conditions"
+      ],
+      "summary": [
+        "4つ以上の条件をつなぐ式は、意味のまとまりごとに名前を付けた変数か関数にする",
+        "Split a condition that chains four or more checks into named variables or functions, one per meaningful group."
+      ],
+      "rationale": [
+        "長い条件式は、何を判定しているのかを読み解く必要がある。 名前を付ければ、条件の意図がそのまま読める。",
+        "A long condition has to be decoded to see what it checks. A name makes the intent readable."
+      ],
+      "checks.review": [
+        "同じ条件の組み合わせが複数の場所に書かれていないか",
+        "Check whether the same combination of conditions is written in several places."
+      ],
+      "checks.tests": [
+        "名前を付けた条件（関数にした場合）を、境界の値で単独でテストする",
+        "If you turned the condition into a function, test it on its own with boundary values."
+      ]
+    },
+    "SIM-DEAD-009": {
+      "title": [
+        "使われないコードを残さない",
+        "Don't keep unused code"
+      ],
+      "summary": [
+        "実行されないコード・使われない変数や import は消す",
+        "Delete code that never runs, and unused variables and imports."
+      ],
+      "rationale": [
+        "使われないコードも、読む人はそれが使われているかを確かめなければならない。 消しても git の履歴には残る。",
+        "Readers still have to check whether unused code is really unused. Deleted code remains in git history."
+      ],
+      "checks.external.1.rule": [
+        "F401（未使用の import）/ F841（未使用の変数）",
+        "F401 (unused import) / F841 (unused variable)"
+      ],
+      "checks.review": [
+        "呼び出し元がなくなった関数・設定・フラグが残っていないか",
+        "Check for functions, settings, or flags left behind after their callers were removed."
+      ],
+      "checks.tests": [
+        "なし",
+        "None"
+      ]
+    },
+    "SIM-DUP-011": {
+      "title": [
+        "同じ知識を3か所に書いたら、1か所にまとめる",
+        "When the same knowledge is written in three places, consolidate it into one"
+      ],
+      "summary": [
+        "同じ判断・計算が3か所に現れたら、1つの関数や定数にまとめる",
+        "When the same decision or calculation appears in three places, merge it into one function or constant."
+      ],
+      "not_when.0": [
+        "見た目が似ているだけで、変わる理由が違うコード（まとめると、片方の変更がもう片方を壊す）",
+        "Code that only looks similar but changes for different reasons (merging it would let a change to one break the other)"
+      ],
+      "rationale": [
+        "同じ知識が複数の場所にあると、変更のたびに全部を探して直す必要があり、直し漏れが不具合になる。 ただし、まとめるのは「同じ理由で変わるもの」だけにする。",
+        "When the same knowledge lives in several places, every change means finding and fixing each copy, and a missed copy becomes a bug. Only merge code that changes for the same reason."
+      ],
+      "checks.external.0.rule": [
+        "重複の検出（例：--min-lines 8）",
+        "Duplicate detection (e.g. --min-lines 8)"
+      ],
+      "checks.review": [
+        "新しく書いた処理と同じものが、既にリポジトリ内にないか。まとめた結果、無関係な処理どうしが結び付いていないか",
+        "Check whether the repository already contains the same logic you just wrote. Check that merging has not coupled unrelated logic."
+      ],
+      "checks.tests": [
+        "まとめた関数を、元の各呼び出し元の条件でテストする",
+        "Test the merged function under the conditions of each original caller."
+      ]
+    },
+    "SIM-ELSE-008": {
+      "title": [
+        "return の後に else を書かない",
+        "Don't write else after return"
+      ],
+      "summary": [
+        "return / throw で抜けた後に else を書かず、続きをそのまま書く",
+        "After a return or throw, skip the else and write the rest of the code directly."
+      ],
+      "not_when.0": [
+        "else if / elif が続く分岐（全体で1つの分岐として読めるため）",
+        "Chains of else if / elif (they read as a single branch)"
+      ],
+      "rationale": [
+        "抜けた後の else は不要な入れ子を1段増やす。 外せば、本筋の処理が左端にそろう。",
+        "An else after an early exit adds an unneeded nesting level. Removing it puts the main logic at the left edge."
+      ],
+      "checks.review": [
+        "なし",
+        "None"
+      ],
+      "checks.tests": [
+        "なし",
+        "None"
+      ]
+    },
+    "SIM-FN-001": {
+      "title": [
+        "関数は1つのことだけをし、短く保つ",
+        "Keep each function to one job and keep it short"
+      ],
+      "summary": [
+        "関数は1つのことだけをし、60行を超えたら意味のまとまりで分ける",
+        "Keep each function to one job, and split it into named parts once it exceeds 60 lines."
+      ],
+      "not_when.0": [
+        "分岐の少ない一直線の処理（設定の列挙・対応表など）",
+        "Straight-line code with few branches, such as lists of settings or lookup tables"
+      ],
+      "rationale": [
+        "長い関数は、全体を頭に入れないと一部を変更できない。 まとまりごとに名前を付けて分ければ、名前が要約の役目を果たし、読む量が減る。",
+        "In a long function, you must hold the whole thing in mind to change any part. Splitting it into named parts lets each name serve as a summary, so there is less to read."
+      ],
+      "checks.review": [
+        "関数名を「〜して〜する」と説明しないといけない（2つ以上のことをしている）関数がないか",
+        "Check for functions whose name would need 'do X and Y' to describe them (doing two or more things)."
+      ],
+      "checks.tests": [
+        "分けた関数ごとに、単独でテストできるか確かめる",
+        "Check that each split-out function can be tested on its own."
+      ]
+    },
+    "SIM-MAGIC-005": {
+      "title": [
+        "意味のある数値には名前を付ける",
+        "Name numbers that carry meaning"
+      ],
+      "summary": [
+        "計算・比較・引数に直接書く数値には、意味が分かる名前の定数を付ける",
+        "Give numbers written directly in calculations, comparisons, or arguments a constant with a clear name."
+      ],
+      "not_when.0": [
+        "0, 1, 2, 10, 100 など、意味が自明な数値",
+        "Numbers whose meaning is obvious, such as 0, 1, 2, 10, or 100"
+      ],
+      "not_when.1": [
+        "オブジェクトのキーや引数名で意味が分かる値（timeout=5 など）",
+        "Values whose meaning is clear from the object key or argument name (e.g. timeout=5)"
+      ],
+      "rationale": [
+        "30000 が何を意味するかは、書いた人にしか分からない。 名前を付ければ意味が伝わり、同じ値を変えるときも1か所で済む。",
+        "Only the author knows what 30000 means. A name conveys the meaning, and changing the value later takes one edit."
+      ],
+      "checks.review": [
+        "同じ意味の数値が複数の場所に書かれていないか",
+        "Check whether a number with the same meaning is written in several places."
+      ],
+      "checks.tests": [
+        "なし",
+        "None"
+      ]
+    },
+    "SIM-NAME-004": {
+      "title": [
+        "名前で中身が分かるようにする",
+        "Use names that show what things contain"
+      ],
+      "summary": [
+        "名前は中身が分かる語にする。1文字・tmp・data2 のような名前を避ける",
+        "Use names that say what a value holds. Avoid single letters, tmp, and names like data2."
+      ],
+      "not_when.0": [
+        "ループの添字（i, j, k）、座標（x, y, z）、ごく短いラムダの引数",
+        "Loop indexes (i, j, k), coordinates (x, y, z), and arguments of very short lambdas"
+      ],
+      "rationale": [
+        "名前はコードを読む人が最初に受け取る説明。 中身の分からない名前は、定義までさかのぼって読ませる。",
+        "A name is the first explanation a reader gets. A vague name forces them to scroll back to the definition."
+      ],
+      "checks.review": [
+        "関数名が実際の動作と合っているか（get なのに書き込む、など）。単位（ms / sec）が必要な名前に付いているか",
+        "Check that function names match what the function does (for example, a function named get that writes data). Check that names that need a unit (ms / sec) include it."
+      ],
+      "checks.tests": [
+        "なし",
+        "None"
+      ]
+    },
+    "SIM-NEG-007": {
+      "title": [
+        "真偽値の名前は肯定形にする",
+        "Name booleans in the positive form"
+      ],
+      "summary": [
+        "真偽値は isEnabled のような肯定形で名付け、isNot... を避ける",
+        "Name booleans in a positive form such as isEnabled, and avoid names such as isNot..."
+      ],
+      "rationale": [
+        "否定形の名前は、否定と組み合わさると二重否定になり、読み間違いを生む。",
+        "A negative name becomes a double negative when combined with negation, which leads to misreading."
+      ],
+      "checks.review": [
+        "二重否定（!isNotX、not is_not_x）になっている条件がないか",
+        "Check for conditions that become double negatives (!isNotX, not is_not_x)."
+      ],
+      "checks.tests": [
+        "なし",
+        "None"
+      ]
+    },
+    "SIM-NEST-002": {
+      "title": [
+        "入れ子は浅く保ち、例外的な場合は先に抜ける",
+        "Keep nesting shallow and exit early for exceptional cases"
+      ],
+      "summary": [
+        "制御構文の入れ子は3段まで。条件を満たさない場合は先に return / continue で抜ける",
+        "Limit control-flow nesting to three levels. When a condition is not met, exit early with return or continue."
+      ],
+      "rationale": [
+        "入れ子が深いと、今どの条件の中にいるかを覚えながら読む必要がある。 例外的な場合を先に抜ければ、本筋の処理が左端にそろう。",
+        "Deep nesting forces readers to remember which conditions they are inside. Exiting exceptional cases first keeps the main logic at the left edge."
+      ],
+      "checks.review": [
+        "早期リターンで浅くできるのに、if の中に本筋の処理を書いていないか",
+        "Check whether the main logic is written inside an if even though an early return would make it shallower."
+      ],
+      "checks.tests": [
+        "なし（振る舞いは変わらない）",
+        "None (behavior does not change)"
+      ]
+    },
+    "SIM-PARAM-003": {
+      "title": [
+        "引数は少なくし、多くなったら名前付きでまとめる",
+        "Keep arguments few, and group them by name when there are many"
+      ],
+      "summary": [
+        "引数は4個まで。それを超えたらオブジェクトや dataclass にまとめる",
+        "Allow at most four arguments. Beyond that, group them into an object or dataclass."
+      ],
+      "not_when.0": [
+        "DI コンテナが注入するコンストラクタ（TypeScript の constructor は検査しない）",
+        "Constructors injected by a DI container (TypeScript constructors are not checked)"
+      ],
+      "rationale": [
+        "引数が多いと、呼び出し側で順番を取り違えやすく、どの値が何かも読めない。 名前付きでまとめれば、呼び出し側を読むだけで意味が分かる。",
+        "With many arguments, callers easily mix up the order and cannot tell what each value is. Grouping them by name makes the call readable on its own."
+      ],
+      "checks.review": [
+        "同じ組み合わせの引数が複数の関数に渡されていないか（1つの型にまとめる候補）",
+        "Check whether the same set of arguments is passed to several functions (a candidate for a single type)."
+      ],
+      "checks.tests": [
+        "なし",
+        "None"
+      ]
+    },
+    "SIM-SCOPE-015": {
+      "title": [
+        "変数の有効範囲を狭くし、紛らわしい名前で隠さない",
+        "Keep variable scope narrow and don't shadow built-in names"
+      ],
+      "summary": [
+        "var を使わず const を基本にし、組み込みの名前（list / id / type）を変数に使わない",
+        "Avoid var and use const by default. Don't name variables after built-ins such as list, id, or type."
+      ],
+      "rationale": [
+        "有効範囲が広い変数や再代入される変数は、どこで値が変わるかを追う必要がある。 組み込みの名前を上書きすると、その後で組み込み関数を使うときに思わぬ不具合になる。",
+        "A variable with wide scope, or one that is reassigned, forces readers to track where its value changes. Shadowing a built-in name causes surprising bugs when the built-in is used later."
+      ],
+      "checks.review": [
+        "変数が、使う場所よりずっと前で宣言されていないか",
+        "Check whether a variable is declared well before the place where it is used."
+      ],
+      "checks.tests": [
+        "なし",
+        "None"
+      ]
+    },
+    "SIM-STD-014": {
+      "title": [
+        "言語と標準ライブラリの素直な書き方を使う",
+        "Use the plain idioms of the language and standard library"
+      ],
+      "summary": [
+        "添字ループより for...of / enumerate、真偽値はそのまま、None は is で判定する",
+        "Prefer for...of or enumerate over index loops, use booleans directly, and check None with is."
+      ],
+      "rationale": [
+        "その言語でよく使われる書き方は、多くの人が一目で意味を読み取れる。 独自の書き方は、同じことをしていても読む人に確認の手間をかける。",
+        "Idioms common in a language are understood at a glance by most people. Custom styles make readers stop and verify what the code does."
+      ],
+      "checks.review": [
+        "標準ライブラリにある処理（日付計算・パス操作・集計など）を自作していないか",
+        "Check whether you wrote your own version of something the standard library already provides (date arithmetic, path handling, aggregation, etc.)."
+      ],
+      "checks.tests": [
+        "なし",
+        "None"
+      ]
+    }
+  },
+  "rule": {
+    "mnt-config-008-ts-hardcoded-endpoint": {
+      "message": [
+        "接続先の URL / IP アドレスをコードに直接書いています",
+        "A connection URL or IP address is written directly in the code"
+      ],
+      "note": [
+        "環境（開発・検証・本番）ごとに変わる値は、設定（環境変数・設定ファイル）から読み込んでください。",
+        "Read values that vary by environment (development, staging, production) from configuration (environment variables or a config file)."
+      ]
+    },
+    "mnt-config-008-py-hardcoded-endpoint": {
+      "message": [
+        "接続先の URL / IP アドレスをコードに直接書いています",
+        "A connection URL or IP address is written directly in the code"
+      ],
+      "note": [
+        "環境（開発・検証・本番）ごとに変わる値は、設定（環境変数・設定ファイル）から読み込んでください。",
+        "Read values that vary by environment (development, staging, production) from configuration (environment variables or a config file)."
+      ]
+    },
+    "mnt-config-008-rs-hardcoded-endpoint": {
+      "message": [
+        "接続先の URL / IP アドレスをコードに直接書いています",
+        "A connection URL or IP address is written directly in the code"
+      ],
+      "note": [
+        "環境（開発・検証・本番）ごとに変わる値は、設定（環境変数・設定ファイル）から読み込んでください。",
+        "Read values that vary by environment (development, staging, production) from configuration (environment variables or a config file)."
+      ]
+    },
+    "mnt-config-008-go-hardcoded-endpoint": {
+      "message": [
+        "接続先の URL / IP アドレスをコードに直接書いています",
+        "A connection URL or IP address is written directly in the code"
+      ],
+      "note": [
+        "環境（開発・検証・本番）ごとに変わる値は、設定（環境変数・設定ファイル）から読み込んでください。",
+        "Read values that vary by environment (development, staging, production) from configuration (environment variables or a config file)."
+      ]
+    },
+    "mnt-config-008-java-hardcoded-endpoint": {
+      "message": [
+        "接続先の URL / IP アドレスをコードに直接書いています",
+        "A connection URL or IP address is written directly in the code"
+      ],
+      "note": [
+        "環境（開発・検証・本番）ごとに変わる値は、設定（環境変数・設定ファイル）から読み込んでください。",
+        "Read values that vary by environment (development, staging, production) from configuration (environment variables or a config file)."
+      ]
+    },
+    "mnt-dep-002-ts-deep-relative-import": {
+      "message": [
+        "3階層以上さかのぼる相対 import です",
+        "Relative import climbs up three or more levels"
+      ],
+      "note": [
+        "遠いモジュールに直接依存しています。公開窓口（index.ts）経由で import するか、パスの別名（@/domain など）を使い、依存の向きが層の決まりに沿っているか確かめてください。",
+        "This depends directly on a distant module. Import through a public entry point (index.ts) or use a path alias (such as @/domain), and check that the dependency direction follows the layer rules."
+      ]
+    },
+    "mnt-dep-002-py-deep-relative-import": {
+      "message": [
+        "3階層以上さかのぼる相対 import です",
+        "Relative import climbs up three or more levels"
+      ],
+      "note": [
+        "遠いモジュールに直接依存しています。パッケージの公開窓口（__init__.py）経由か絶対 import にし、依存の向きが層の決まりに沿っているか確かめてください。",
+        "This depends directly on a distant module. Import through the package's public entry point (__init__.py) or use an absolute import, and check that the dependency direction follows the layer rules."
+      ]
+    },
+    "mnt-dep-002-rs-deep-super": {
+      "message": [
+        "3階層以上さかのぼる相対パス（super::super::super::）で use しています",
+        "Uses a use path that climbs up three or more levels (super::super::super::)"
+      ],
+      "note": [
+        "遠いモジュールに直接依存しています。crate:: から始まるパスか、親モジュールが pub use で公開した窓口から use し、依存の向きが層の決まりに沿っているか確かめてください。",
+        "This depends directly on a distant module. Use a path starting with crate::, or import through a gateway that a parent module exposes with pub use, and check that the dependency direction follows the layer rules."
+      ]
+    },
+    "mnt-deps-010-ts-deprecated-api": {
+      "message": [
+        "非推奨の API を使っています",
+        "Uses a deprecated API"
+      ],
+      "note": [
+        "new Buffer → Buffer.from / Buffer.alloc、substr → slice、url.parse → new URL()、fs.exists → fs.existsSync か fs.access、escape / unescape → encodeURIComponent / decodeURIComponent に置き換えてください。",
+        "Replace new Buffer with Buffer.from / Buffer.alloc, substr with slice, url.parse with new URL(), fs.exists with fs.existsSync or fs.access, and escape / unescape with encodeURIComponent / decodeURIComponent."
+      ]
+    },
+    "mnt-deps-010-py-deprecated-api": {
+      "message": [
+        "非推奨、または新しい Python で削除されたモジュール・関数を使っています",
+        "Uses a module or function that is deprecated or was removed in newer Python"
+      ],
+      "note": [
+        "datetime.utcnow() → datetime.now(timezone.utc)、asyncio.get_event_loop() → asyncio.run / get_running_loop、distutils → setuptools / packaging、pkg_resources → importlib.metadata / importlib.resources に置き換えてください。",
+        "Replace datetime.utcnow() with datetime.now(timezone.utc), asyncio.get_event_loop() with asyncio.run / get_running_loop, distutils with setuptools / packaging, and pkg_resources with importlib.metadata / importlib.resources."
+      ]
+    },
+    "mnt-deps-010-py-typing-alias": {
+      "message": [
+        "typing の古い型の別名（List / Dict など）を使っています",
+        "Uses an old typing alias (such as List or Dict)"
+      ],
+      "note": [
+        "Python 3.9 以降は list[int] / dict[str, int] のように組み込みの型をそのまま使ってください。",
+        "From Python 3.9 on, use built-in types directly, such as list[int] and dict[str, int]."
+      ]
+    },
+    "mnt-deps-010-rs-deprecated-api": {
+      "message": [
+        "非推奨の API を使っています",
+        "Uses a deprecated API"
+      ],
+      "note": [
+        "mem::uninitialized → MaybeUninit、trim_left / trim_right → trim_start / trim_end、ONCE_INIT / ATOMIC_*_INIT → Once::new() / AtomicUsize::new(0) など、spin_loop_hint → std::hint::spin_loop に置き換えてください。",
+        "Replace mem::uninitialized with MaybeUninit, trim_left / trim_right with trim_start / trim_end, ONCE_INIT / ATOMIC_*_INIT with Once::new() / AtomicUsize::new(0) and similar, and spin_loop_hint with std::hint::spin_loop."
+      ]
+    },
+    "mnt-deps-010-go-deprecated-api": {
+      "message": [
+        "非推奨の API を使っています",
+        "Uses a deprecated API"
+      ],
+      "note": [
+        "ioutil.ReadFile → os.ReadFile、ioutil.ReadAll → io.ReadAll（ほかの ioutil も os / io へ）、strings.Title → golang.org/x/text/cases、rand.Seed → 不要（Go 1.20 以降は自動で初期化）か rand.New に置き換えてください。",
+        "Replace ioutil.ReadFile with os.ReadFile, ioutil.ReadAll with io.ReadAll (move other ioutil functions to os or io), strings.Title with golang.org/x/text/cases, and rand.Seed with nothing (automatically seeded since Go 1.20) or with rand.New."
+      ]
+    },
+    "mnt-deps-010-java-deprecated-api": {
+      "message": [
+        "非推奨の API を使っています",
+        "Uses a deprecated API"
+      ],
+      "note": [
+        "new Integer(x) など → Integer.valueOf(x)、Class.newInstance() → getDeclaredConstructor().newInstance()、finalize → try-with-resources か Cleaner に置き換えてください。",
+        "Replace new Integer(x) and similar with Integer.valueOf(x), Class.newInstance() with getDeclaredConstructor().newInstance(), and finalize with try-with-resources or Cleaner."
+      ]
+    },
+    "mnt-doc-014-ts-export-without-doc": {
+      "message": [
+        "export した関数・クラスに説明コメント（/** */）がありません",
+        "An exported function or class has no description comment (/** */)"
+      ],
+      "note": [
+        "何をするか・前提条件・失敗時の振る舞いを /** */ で書いてください。エディタで呼び出し側にも表示されます。",
+        "Write what it does, its preconditions, and its behavior on failure in /** */. Editors show this to callers too."
+      ]
+    },
+    "mnt-doc-014-py-public-without-docstring": {
+      "message": [
+        "公開関数・クラスに docstring がありません",
+        "A public function or class has no docstring"
+      ],
+      "note": [
+        "何をするか・前提条件・失敗時の振る舞いを docstring に書いてください。",
+        "Write what it does, its preconditions, and its behavior on failure in a docstring."
+      ]
+    },
+    "mnt-doc-014-rs-pub-without-doc": {
+      "message": [
+        "pub な関数・型に説明コメント（///）がありません",
+        "A pub function or type has no description comment (///)"
+      ],
+      "note": [
+        "何をするか・前提条件・失敗時の振る舞い（Errors / Panics）を /// で書いてください。cargo doc とエディタで呼び出し側にも表示されます。",
+        "Write what it does, its preconditions, and its behavior on failure (Errors / Panics) with ///. cargo doc and editors show this to callers too."
+      ]
+    },
+    "mnt-doc-014-go-exported-without-doc": {
+      "message": [
+        "公開（大文字で始まる）関数・型に説明コメントがありません",
+        "A public (capitalized) function or type has no description comment"
+      ],
+      "note": [
+        "「// 名前 ...」で始まるコメントを宣言の直前に書いてください（go doc とエディタで表示されます）。何をするか・前提条件・失敗時の振る舞いを書いてください。",
+        "Put a comment starting with \"// Name ...\" directly above the declaration (shown by go doc and editors). Describe what it does, its preconditions, and its behavior on failure."
+      ]
+    },
+    "mnt-doc-014-java-public-without-doc": {
+      "message": [
+        "public なクラス・メソッドに説明コメント（/** */）がありません",
+        "A public class or method has no description comment (/** */)"
+      ],
+      "note": [
+        "何をするか・前提条件・失敗時の振る舞い（@throws）を Javadoc（/** */）で書いてください。エディタで呼び出し側にも表示されます。",
+        "Write what it does, its preconditions, and its behavior on failure (@throws) in Javadoc (/** */). Editors show this to callers too."
+      ]
+    },
+    "mnt-err-007-ts-throw-literal": {
+      "message": [
+        "Error ではない値（文字列など）を throw しています",
+        "Throws a value that is not an Error (such as a string)"
+      ],
+      "note": [
+        "Error（またはそれを継承した独自のエラークラス）を throw してください。スタックトレースが残り、種類で判別できます。",
+        "Throw an Error, or a custom error class that extends it. A stack trace is kept, and the kind can be told apart."
+      ]
+    },
+    "mnt-err-007-ts-message-compare": {
+      "message": [
+        "エラーをメッセージの文字列で判別しています",
+        "Tells errors apart by their message string"
+      ],
+      "note": [
+        "エラーのクラス（instanceof）か、code などの決まった値で判別してください。メッセージは文言の変更で簡単に変わります。",
+        "Tell them apart by error class (instanceof) or by a fixed value such as code. Messages change easily when the wording changes."
+      ]
+    },
+    "mnt-err-007-py-str-compare": {
+      "message": [
+        "例外をメッセージの文字列で判別しています",
+        "Tells exceptions apart by their message string"
+      ],
+      "note": [
+        "except で例外の型ごとに分けて捕まえてください。メッセージは文言の変更で簡単に変わります。",
+        "Catch each exception type separately with except. Messages change easily when the wording changes."
+      ]
+    },
+    "mnt-err-007-py-generic-exception": {
+      "message": [
+        "汎用の Exception を raise しています",
+        "Raises a generic Exception"
+      ],
+      "note": [
+        "ValueError など標準の具体的な例外か、独自の例外クラスを raise してください。呼び出し側が種類で処理を分けられます。",
+        "Raise a specific standard exception such as ValueError, or a custom exception class. Callers can then handle each kind differently."
+      ]
+    },
+    "mnt-err-007-rs-string-error": {
+      "message": [
+        "エラーの型が文字列（String / &str）になっています",
+        "The error type is a string (String / &str)"
+      ],
+      "note": [
+        "thiserror などで、エラーの種類ごとに列挙型（enum）を定義して返してください。呼び出し側が match で種類ごとに処理を分けられます。",
+        "Define an enum per kind of error, using thiserror or similar, and return that. Callers can handle each kind with match."
+      ]
+    },
+    "mnt-err-007-rs-message-compare": {
+      "message": [
+        "エラーをメッセージの文字列で判別しています",
+        "Tells errors apart by their message string"
+      ],
+      "note": [
+        "エラーの型（enum）で match するか、downcast_ref で種類を判別してください。メッセージは文言の変更で簡単に変わります。",
+        "Match on the error type (enum), or identify the kind with downcast_ref. Messages change easily when the wording changes."
+      ]
+    },
+    "mnt-err-007-go-message-compare": {
+      "message": [
+        "エラーをメッセージの文字列で判別しています",
+        "Tells errors apart by their message string"
+      ],
+      "note": [
+        "errors.Is（決まったエラー値）か errors.As（エラーの型）で判別してください。メッセージは文言の変更で簡単に変わります。",
+        "Use errors.Is (for fixed error values) or errors.As (for error types) to tell them apart. Messages change easily when the wording changes."
+      ]
+    },
+    "mnt-err-007-go-sentinel-compare": {
+      "message": [
+        "エラーを == で比べています（ラップされたエラーを判別できません）",
+        "Compares errors with == (cannot tell wrapped errors apart)"
+      ],
+      "note": [
+        "errors.Is(err, ErrNotFound) で判別してください。fmt.Errorf(\"...: %w\", err) でラップされたエラーも判別できます。",
+        "Use errors.Is(err, ErrNotFound). Errors wrapped with fmt.Errorf(\"...: %w\", err) can also be identified."
+      ]
+    },
+    "mnt-err-007-java-message-compare": {
+      "message": [
+        "例外をメッセージの文字列で判別しています",
+        "Tells exceptions apart by their message string"
+      ],
+      "note": [
+        "catch で例外の型ごとに分けて捕まえるか、独自の例外クラスにエラーコードを持たせて判別してください。メッセージは文言の変更で簡単に変わります。",
+        "Catch each exception type separately with catch, or give a custom exception class an error code and tell them apart by that. Messages change easily when the wording changes."
+      ]
+    },
+    "mnt-err-007-java-generic-exception": {
+      "message": [
+        "汎用の Exception / RuntimeException を throw しています",
+        "Throws a generic Exception or RuntimeException"
+      ],
+      "note": [
+        "IllegalArgumentException など標準の具体的な例外か、独自の例外クラスを throw してください。呼び出し側が種類で処理を分けられます。",
+        "Throw a specific standard exception such as IllegalArgumentException, or a custom exception class. Callers can then handle each kind differently."
+      ]
+    },
+    "mnt-log-011-ts-console": {
+      "message": [
+        "console で記録しています",
+        "Logs with console"
+      ],
+      "note": [
+        "レベル・時刻・相関 ID などが付く構造化ロガー（pino など）を使ってください。CLI の出力なら、このままで構いません。",
+        "Use a structured logger (such as pino) that adds level, timestamp, and correlation ID. If this is CLI output, it is fine as is."
+      ]
+    },
+    "mnt-log-011-py-print": {
+      "message": [
+        "print で記録しています",
+        "Logs with print"
+      ],
+      "note": [
+        "logging（structlog など）を使ってください。CLI の出力なら、このままで構いません。",
+        "Use logging (such as structlog). If this is CLI output, it is fine as is."
+      ]
+    },
+    "mnt-log-011-rs-print": {
+      "message": [
+        "println! / dbg! などで記録しています",
+        "Logs with println! or dbg!"
+      ],
+      "note": [
+        "レベルや文脈（リクエスト ID など）を付けられる tracing か log を使ってください。CLI の出力なら、このままで構いません。",
+        "Use tracing or log, which can attach levels and context such as a request ID. If this is CLI output, it is fine as is."
+      ]
+    },
+    "mnt-log-011-go-print": {
+      "message": [
+        "fmt.Println や標準の log で記録しています",
+        "Logs with fmt.Println or the standard log package"
+      ],
+      "note": [
+        "レベルや文脈（リクエスト ID など）を付けられる構造化ロガー（log/slog など）を使ってください。CLI の出力なら、このままで構いません。",
+        "Use a structured logger that can attach levels and context such as a request ID (such as log/slog). If this is CLI output, it is fine as is."
+      ]
+    },
+    "mnt-log-011-java-print": {
+      "message": [
+        "System.out / printStackTrace で記録しています",
+        "Logs with System.out or printStackTrace"
+      ],
+      "note": [
+        "レベルや文脈（リクエスト ID など）を付けられるロガー（SLF4J など）を使ってください。CLI の出力なら、このままで構いません。",
+        "Use a logger that can attach levels and context such as a request ID (such as SLF4J). If this is CLI output, it is fine as is."
+      ]
+    },
+    "mnt-mod-001-ts-long-file": {
+      "message": [
+        "ファイルが400行を超えています",
+        "File exceeds 400 lines"
+      ],
+      "note": [
+        "変わる理由ごとにモジュールを分けてください。1つのファイルに複数の責務があると、変更の影響範囲が読めなくなります。",
+        "Split modules by the reason they change. When one file has several responsibilities, the scope of a change becomes hard to read."
+      ]
+    },
+    "mnt-mod-001-py-long-file": {
+      "message": [
+        "ファイルが400行を超えています",
+        "File exceeds 400 lines"
+      ],
+      "note": [
+        "変わる理由ごとにモジュールを分けてください。1つのファイルに複数の責務があると、変更の影響範囲が読めなくなります。",
+        "Split modules by the reason they change. When one file has several responsibilities, the scope of a change becomes hard to read."
+      ]
+    },
+    "mnt-mod-001-rs-long-file": {
+      "message": [
+        "ファイルが400行を超えています",
+        "File exceeds 400 lines"
+      ],
+      "note": [
+        "変わる理由ごとにモジュールを分けてください。1つのファイルに複数の責務があると、変更の影響範囲が読めなくなります。",
+        "Split modules by the reason they change. When one file has several responsibilities, the scope of a change becomes hard to read."
+      ]
+    },
+    "mnt-mod-001-go-long-file": {
+      "message": [
+        "ファイルが400行を超えています",
+        "File exceeds 400 lines"
+      ],
+      "note": [
+        "変わる理由ごとにパッケージやファイルを分けてください。1つのファイルに複数の責務があると、変更の影響範囲が読めなくなります。",
+        "Split packages or files by the reason they change. When one file has several responsibilities, the scope of a change becomes hard to read."
+      ]
+    },
+    "mnt-mod-001-java-long-file": {
+      "message": [
+        "ファイルが400行を超えています",
+        "File exceeds 400 lines"
+      ],
+      "note": [
+        "変わる理由ごとにクラスを分けてください。1つのファイルに複数の責務があると、変更の影響範囲が読めなくなります。",
+        "Split classes by the reason they change. When one file has several responsibilities, the scope of a change becomes hard to read."
+      ]
+    },
+    "mnt-side-012-ts-import-time-io": {
+      "message": [
+        "モジュールを読み込んだだけで、通信やファイル操作が実行されます",
+        "Merely loading the module runs network or file operations"
+      ],
+      "note": [
+        "関数の中に移し、起動処理から明示的に呼んでください。読み込みだけで外部に触れると、テストや再利用が難しくなります。",
+        "Move the code into a function and call it explicitly from the startup code. Touching external resources on load makes testing and reuse difficult."
+      ]
+    },
+    "mnt-side-012-py-import-time-io": {
+      "message": [
+        "モジュールを読み込んだだけで、通信・ファイル操作・外部コマンドが実行されます",
+        "Merely loading the module runs network, file, or external command operations"
+      ],
+      "note": [
+        "関数の中に移し、起動処理から明示的に呼んでください。読み込みだけで外部に触れると、テストや再利用が難しくなります。",
+        "Move the code into a function and call it explicitly from the startup code. Touching external resources on load makes testing and reuse difficult."
+      ]
+    },
+    "mnt-side-012-go-init-io": {
+      "message": [
+        "パッケージを読み込んだだけで（init や変数の初期化で）、通信やファイル操作が実行されます",
+        "Merely loading the package (in init or variable initialization) runs network or file operations"
+      ],
+      "note": [
+        "関数に移し、main などの起動処理から明示的に呼んでください。読み込みだけで外部に触れると、テストや再利用が難しくなります。",
+        "Move the code into a function and call it explicitly from main or other startup code. Touching external resources on load makes testing and reuse difficult."
+      ]
+    },
+    "mnt-side-012-java-static-io": {
+      "message": [
+        "クラスを読み込んだだけで（static の初期化で）、通信やファイル操作が実行されます",
+        "Merely loading the class (in static initialization) runs network or file operations"
+      ],
+      "note": [
+        "メソッドに移し、起動処理から明示的に呼んでください。読み込みだけで外部に触れると、テストや再利用が難しくなります。",
+        "Move the code into a method and call it explicitly from the startup code. Touching external resources on load makes testing and reuse difficult."
+      ]
+    },
+    "mnt-state-013-py-mutable-default": {
+      "message": [
+        "引数の既定値に、変更できるオブジェクト（[] / {} / set()）を使っています",
+        "A default argument value is a mutable object ([], {}, or set())"
+      ],
+      "note": [
+        "既定値は呼び出しのたびに共有されます。既定値を None にして、関数の中で新しく作ってください。",
+        "Default values are shared across calls. Set the default to None and create a new object inside the function."
+      ]
+    },
+    "mnt-state-013-py-global": {
+      "message": [
+        "global でモジュールの変数を書き換えています",
+        "Rewrites a module variable with global"
+      ],
+      "note": [
+        "状態はクラスや引数で受け渡してください。どこから書き換えられるか分からない変数は、不具合の原因を追えなくします。",
+        "Pass state through classes or arguments. A variable that can be rewritten from anywhere makes bugs hard to trace."
+      ]
+    },
+    "mnt-state-013-ts-module-let": {
+      "message": [
+        "モジュールの最上位に、書き換えられる変数（let）があります",
+        "A mutable variable (let) is at the top level of a module"
+      ],
+      "note": [
+        "モジュールの最上位の状態は、そのモジュールを使うすべての場所で共有されます。クラスや関数の引数で受け渡せないか検討してください。",
+        "Top-level state in a module is shared by everywhere that uses the module. Consider passing it through classes or function arguments."
+      ]
+    },
+    "mnt-state-013-rs-static-mut": {
+      "message": [
+        "static mut（どこからでも書き換えられる変数）を使っています",
+        "Uses static mut (a variable that can be rewritten from anywhere)"
+      ],
+      "note": [
+        "状態は構造体で持って引数で受け渡すか、共有が必要なら Mutex / RwLock・アトミック型・OnceLock を使ってください。static mut への参照は未定義動作を起こしやすく、新しい版では警告になります。",
+        "Hold state in a struct and pass it through arguments, or if it must be shared, use Mutex / RwLock, atomic types, or OnceLock. References to static mut easily cause undefined behavior and become warnings in newer versions."
+      ]
+    },
+    "mnt-state-013-go-package-var": {
+      "message": [
+        "パッケージの変数（書き換えられる状態）があります",
+        "A package-level variable (mutable state) exists"
+      ],
+      "note": [
+        "パッケージの変数は、そのパッケージを使うすべての場所で共有されます。構造体のフィールドや引数で受け渡せないか検討してください。",
+        "Package variables are shared by everywhere that uses the package. Consider passing the state through struct fields or arguments."
+      ]
+    },
+    "mnt-state-013-java-static-mutable": {
+      "message": [
+        "static で final ではないフィールド（どこからでも書き換えられる状態）があります",
+        "A static field that is not final (state that can be rewritten from anywhere)"
+      ],
+      "note": [
+        "状態はインスタンスのフィールドや引数で受け渡してください。定数なら final を付けてください。",
+        "Pass state through instance fields or arguments. For constants, add final."
+      ]
+    },
+    "mnt-test-003-ts-test-without-assertion": {
+      "message": [
+        "何も確かめていないテストです（expect / assert がありません）",
+        "A test that verifies nothing (no expect or assert)"
+      ],
+      "note": [
+        "期待する結果を expect で確かめてください。確かめないテストは、壊れても失敗しません。",
+        "Verify the expected result with expect. A test that checks nothing will not fail when things break."
+      ]
+    },
+    "mnt-test-003-py-test-without-assertion": {
+      "message": [
+        "何も確かめていないテストです（assert がありません）",
+        "A test that verifies nothing (no assert)"
+      ],
+      "note": [
+        "期待する結果を assert で確かめてください。確かめないテストは、壊れても失敗しません。",
+        "Verify the expected result with assert. A test that checks nothing will not fail when things break."
+      ]
+    },
+    "mnt-test-003-rs-test-without-assertion": {
+      "message": [
+        "何も確かめていないテストです（assert! などがありません）",
+        "A test that verifies nothing (no assert! or similar)"
+      ],
+      "note": [
+        "期待する結果を assert_eq! などで確かめてください。確かめないテストは、壊れても失敗しません。",
+        "Verify the expected result with assert_eq! or similar. A test that checks nothing will not fail when things break."
+      ]
+    },
+    "mnt-test-003-go-test-without-assertion": {
+      "message": [
+        "何も確かめていないテストです（t.Error / t.Fatal などがありません）",
+        "A test that verifies nothing (no t.Error / t.Fatal or similar)"
+      ],
+      "note": [
+        "期待する結果と比べ、違えば t.Errorf / t.Fatalf で失敗させてください。確かめないテストは、壊れても失敗しません。",
+        "Compare with the expected result and fail with t.Errorf / t.Fatalf if they differ. A test that checks nothing will not fail when things break."
+      ]
+    },
+    "mnt-test-003-java-test-without-assertion": {
+      "message": [
+        "何も確かめていないテストです（assert / verify がありません）",
+        "A test that verifies nothing (no assert or verify)"
+      ],
+      "note": [
+        "期待する結果を assertEquals や assertThat で確かめてください。確かめないテストは、壊れても失敗しません。",
+        "Verify the expected result with assertEquals or assertThat. A test that checks nothing will not fail when things break."
+      ]
+    },
+    "mnt-test-004-ts-focused-test": {
+      "message": [
+        ".only が残っています（他のテストが実行されなくなります）",
+        ".only is left in place (other tests stop running)"
+      ],
+      "note": [
+        ".only を外してください。",
+        "Remove .only."
+      ]
+    },
+    "mnt-test-004-ts-skipped-test": {
+      "message": [
+        "スキップしたテストがあります",
+        "A test is skipped"
+      ],
+      "note": [
+        "直すか消してください。残すなら、理由と、いつまでに直すか（課題番号）をコメントに書いてください。",
+        "Fix it or delete it. If you keep it, write the reason and a deadline (issue number) in a comment."
+      ]
+    },
+    "mnt-test-004-py-skip-without-reason": {
+      "message": [
+        "理由のない pytest.mark.skip があります",
+        "A pytest.mark.skip without a reason"
+      ],
+      "note": [
+        "@pytest.mark.skip(reason=\"...\") のように理由を書いてください。条件付きなら skipif を使ってください。",
+        "Write a reason, as in @pytest.mark.skip(reason=\"...\"). For conditional skips, use skipif."
+      ]
+    },
+    "mnt-test-004-py-sleep-in-test": {
+      "message": [
+        "テストの中で sleep しています",
+        "Sleeps inside a test"
+      ],
+      "note": [
+        "時間に頼るテストは遅く、ときどき失敗します。時刻は差し替え（freezegun など）、非同期処理は完了を待つ仕組みを使ってください。",
+        "Tests that depend on time are slow and fail intermittently. Replace the clock (for example with freezegun), and for async processing use a mechanism that waits for completion."
+      ]
+    },
+    "mnt-test-004-rs-ignore-without-reason": {
+      "note": [
+        "#[ignore = \"理由\"] のように理由を書いてください。いつまでに直すか（課題番号）も書いてください。",
+        "Write a reason, as in #[ignore = \"reason\"]. Also write a deadline (issue number) for fixing it."
+      ],
+      "message": [
+        "理由のない",
+        "A #[ignore] attribute is missing a reason"
+      ]
+    },
+    "mnt-test-004-rs-sleep-in-test": {
+      "message": [
+        "テストの中で sleep しています",
+        "Sleeps inside a test"
+      ],
+      "note": [
+        "時間に頼るテストは遅く、ときどき失敗します。時刻は差し替え（tokio::time::pause など）、非同期処理は完了を待つ仕組み（チャネルや join）を使ってください。",
+        "Tests that depend on time are slow and fail intermittently. Replace the clock (such as tokio::time::pause), and for async work use a mechanism that waits for completion (such as channels or join)."
+      ]
+    },
+    "mnt-test-004-go-skip-without-reason": {
+      "message": [
+        "理由のない t.Skip / t.SkipNow があります",
+        "A t.Skip or t.SkipNow without a reason"
+      ],
+      "note": [
+        "t.Skip(\"理由\") のように理由を書いてください。いつまでに直すか（課題番号）も書いてください。",
+        "Write a reason, as in t.Skip(\"reason\"). Also write a deadline (issue number) for fixing it."
+      ]
+    },
+    "mnt-test-004-go-sleep-in-test": {
+      "message": [
+        "テストの中で sleep しています",
+        "Sleeps inside a test"
+      ],
+      "note": [
+        "時間に頼るテストは遅く、ときどき失敗します。時刻は差し替え（時計を引数で渡すなど）、非同期処理は完了を待つ仕組み（チャネルや sync.WaitGroup）を使ってください。",
+        "Tests that depend on time are slow and fail intermittently. Replace the clock (such as passing the clock as an argument), and for async work use a mechanism that waits for completion (such as channels or sync.WaitGroup)."
+      ]
+    },
+    "mnt-test-004-java-disabled-without-reason": {
+      "message": [
+        "理由のない @Disabled / @Ignore があります",
+        "A @Disabled or @Ignore without a reason"
+      ],
+      "note": [
+        "@Disabled(\"理由\") のように理由を書いてください。いつまでに直すか（課題番号）も書いてください。",
+        "Write a reason, as in @Disabled(\"reason\"). Also write a deadline (issue number) for fixing it."
+      ]
+    },
+    "mnt-test-004-java-sleep-in-test": {
+      "message": [
+        "テストの中で sleep しています",
+        "Sleeps inside a test"
+      ],
+      "note": [
+        "時間に頼るテストは遅く、ときどき失敗します。時刻は Clock を差し替え、非同期処理は完了を待つ仕組み（Awaitility など）を使ってください。",
+        "Tests that depend on time are slow and fail intermittently. Replace the Clock, and for async work use a mechanism that waits for completion (such as Awaitility)."
+      ]
+    },
+    "mnt-todo-009-ts-untracked-todo": {
+      "message": [
+        "担当者や課題番号のない TODO / FIXME です",
+        "TODO / FIXME without an owner or issue number"
+      ],
+      "note": [
+        "TODO(担当者): や TODO #123 のように、誰が・どの課題で直すかを書いてください。追跡されない TODO は直されません。",
+        "Write who will fix it and under which issue, as in TODO(name): or TODO #123. A TODO that is not tracked will not be fixed."
+      ]
+    },
+    "mnt-todo-009-py-untracked-todo": {
+      "message": [
+        "担当者や課題番号のない TODO / FIXME です",
+        "TODO / FIXME without an owner or issue number"
+      ],
+      "note": [
+        "TODO(担当者): や TODO #123 のように、誰が・どの課題で直すかを書いてください。追跡されない TODO は直されません。",
+        "Write who will fix it and under which issue, as in TODO(name): or TODO #123. A TODO that is not tracked will not be fixed."
+      ]
+    },
+    "mnt-todo-009-rs-untracked-todo": {
+      "message": [
+        "担当者や課題番号のない TODO / FIXME です",
+        "TODO / FIXME without an owner or issue number"
+      ],
+      "note": [
+        "TODO(担当者): や TODO #123 のように、誰が・どの課題で直すかを書いてください。追跡されない TODO は直されません。",
+        "Write who will fix it and under which issue, as in TODO(name): or TODO #123. A TODO that is not tracked will not be fixed."
+      ]
+    },
+    "mnt-todo-009-go-untracked-todo": {
+      "message": [
+        "担当者や課題番号のない TODO / FIXME です",
+        "TODO / FIXME without an owner or issue number"
+      ],
+      "note": [
+        "TODO(担当者): や TODO #123 のように、誰が・どの課題で直すかを書いてください。追跡されない TODO は直されません。",
+        "Write who will fix it and under which issue, as in TODO(name): or TODO #123. A TODO that is not tracked will not be fixed."
+      ]
+    },
+    "mnt-todo-009-java-untracked-todo": {
+      "message": [
+        "担当者や課題番号のない TODO / FIXME です",
+        "TODO / FIXME without an owner or issue number"
+      ],
+      "note": [
+        "TODO(担当者): や TODO #123 のように、誰が・どの課題で直すかを書いてください。追跡されない TODO は直されません。",
+        "Write who will fix it and under which issue, as in TODO(name): or TODO #123. A TODO that is not tracked will not be fixed."
+      ]
+    },
+    "mnt-type-006-ts-any": {
+      "message": [
+        "any を使っています",
+        "Uses any"
+      ],
+      "note": [
+        "型が分からない値は unknown で受け、スキーマや型ガードで絞り込んでください。any は型の検査をその先まで無効にします。",
+        "Receive values whose type is unknown as unknown, and narrow them with a schema or a type guard. any disables type checking for everything downstream."
+      ]
+    },
+    "mnt-type-006-py-public-no-return-type": {
+      "message": [
+        "公開関数に戻り値の型注釈がありません",
+        "A public function has no return type annotation"
+      ],
+      "note": [
+        "-> の型注釈を書いてください。呼び出し側が戻り値の形を、実装を読まずに知れます。",
+        "Write a return type annotation with ->. Callers can know the shape of the return value without reading the implementation."
+      ]
+    },
+    "mnt-type-006-rs-dyn-any": {
+      "message": [
+        "dyn Any で型を消しています",
+        "Erases types with dyn Any"
+      ],
+      "note": [
+        "取りうる型を列挙型（enum）かトレイトで表してください。dyn Any は downcast に失敗するまで、型の誤りを検出できません。",
+        "Express the possible types with an enum or a trait. With dyn Any, type errors cannot be detected until a downcast fails."
+      ]
+    },
+    "mnt-type-006-go-empty-interface": {
+      "message": [
+        "公開関数の引数・戻り値に interface{} / any を使っています",
+        "Uses interface{} or any in the arguments or return values of a public function"
+      ],
+      "note": [
+        "具体的な型か、必要なメソッドだけを持つインターフェース、または型パラメータ（ジェネリクス）を使ってください。any は型アサーションに失敗するまで、型の誤りを検出できません。",
+        "Use a concrete type, an interface with only the methods needed, or a type parameter (generics). With any, type errors cannot be detected until a type assertion fails."
+      ]
+    },
+    "mnt-type-006-java-raw-type": {
+      "message": [
+        "型引数のない総称型（raw type）を使っています",
+        "Uses a raw generic type without type arguments"
+      ],
+      "note": [
+        "List<String> のように型引数を書いてください（new では new ArrayList<>() と書けます）。raw type は型の検査をその先まで無効にします。",
+        "Write type arguments, as in List<String> (with new you can write new ArrayList<>()). A raw type disables type checking downstream."
+      ]
+    },
+    "res-async-013-ts-then-without-catch": {
+      "message": [
+        ".then() の結果を待たず、失敗も処理していません",
+        "The .then() result is not awaited, and its failure is not handled"
+      ],
+      "note": [
+        "await するか、.catch() で失敗を処理してください。意図的に待たないなら void を付けてください。",
+        "Await it, or handle failures with .catch(). If you intentionally do not wait, add void."
+      ]
+    },
+    "res-async-013-py-orphan-task": {
+      "message": [
+        "create_task の戻り値を保持していません",
+        "The return value of create_task is not kept"
+      ],
+      "note": [
+        "タスクへの参照を持たないと、途中で回収されたり例外が失われたりします。変数や集合に保持するか、asyncio.TaskGroup を使ってください。",
+        "Without a reference, the task may be garbage-collected midway or lose its exception. Keep it in a variable or set, or use asyncio.TaskGroup."
+      ]
+    },
+    "res-async-013-rs-detached-task": {
+      "message": [
+        "spawn したタスク・スレッドの JoinHandle を捨てています",
+        "The JoinHandle of a spawned task or thread is discarded"
+      ],
+      "note": [
+        "JoinHandle を保持して await / join し、失敗（panic・エラー）を処理してください。数が多いなら tokio::task::JoinSet で管理できます。",
+        "Keep the JoinHandle and await or join it, and handle failures (panics and errors). For many tasks, manage them with tokio::task::JoinSet."
+      ]
+    },
+    "res-async-013-go-wg-add-in-goroutine": {
+      "message": [
+        "goroutine の中で WaitGroup.Add を呼んでいます",
+        "WaitGroup.Add is called inside a goroutine"
+      ],
+      "note": [
+        "Add は go 文の前に呼んでください。goroutine の中で呼ぶと、Add より先に Wait が終わることがあります（Go 1.25 以降は wg.Go も使えます）。",
+        "Call Add before the go statement. If it is called inside the goroutine, Wait can return before Add runs. (Go 1.25 and later can also use wg.Go.)"
+      ]
+    },
+    "res-async-013-go-errgroup-without-wait": {
+      "message": [
+        "errgroup の Go で始めた処理を Wait で待っていません",
+        "Work started with errgroup's Go is not waited for with Wait"
+      ],
+      "note": [
+        "g.Wait() で終わりを待ち、返ってきたエラーを処理してください。",
+        "Wait for completion with g.Wait(), and handle the error it returns."
+      ]
+    },
+    "res-async-013-java-dropped-future": {
+      "message": [
+        "非同期処理（CompletableFuture・submit）の結果を捨てています",
+        "The result of an async operation (CompletableFuture, submit) is discarded"
+      ],
+      "note": [
+        "戻り値の Future を保持して結果と例外を確かめるか、exceptionally / whenComplete で失敗を記録してください。submit した処理の例外は、Future を確かめないと消えます。",
+        "Keep the returned Future and check its result and exceptions, or record failures with exceptionally or whenComplete. Exceptions from submitted work disappear unless the Future is checked."
+      ]
+    },
+    "res-err-010-ts-empty-catch": {
+      "message": [
+        "catch ブロックが空で、エラーを握りつぶしています",
+        "The catch block is empty, swallowing the error"
+      ],
+      "note": [
+        "ログに残す、呼び出し元へ投げ直す、利用者に知らせる、のどれかをしてください。無視が正しいなら、理由をコメントに書いてください。",
+        "Log it, rethrow it to the caller, or notify the user. If ignoring it is correct, write the reason in a comment."
+      ]
+    },
+    "res-err-010-ts-empty-promise-catch": {
+      "message": [
+        ".catch() で何もせずにエラーを捨てています",
+        ".catch() discards the error without doing anything"
+      ],
+      "note": [
+        "ログに残す、呼び出し元へ伝える、のどちらかをしてください。無視が正しいなら、理由をコメントに書いてください。",
+        "Either log it or pass it on to the caller. If ignoring it is correct, write the reason in a comment."
+      ]
+    },
+    "res-err-010-py-except-pass": {
+      "message": [
+        "except で何もせず（pass）、エラーを握りつぶしています",
+        "The except block does nothing (pass), swallowing the error"
+      ],
+      "note": [
+        "ログに残す、raise で投げ直す、利用者に知らせる、のどれかをしてください。無視が正しいなら、理由をコメントに書いてください。",
+        "Log it, re-raise it with raise, or notify the user. If ignoring it is correct, write the reason in a comment."
+      ]
+    },
+    "res-err-010-py-bare-except": {
+      "message": [
+        "例外の型を書かない except は、KeyboardInterrupt や SystemExit まで捕まえます",
+        "A bare except without an exception type also catches KeyboardInterrupt and SystemExit"
+      ],
+      "note": [
+        "捕まえる例外の型を書いてください（広く捕まえるなら except Exception）。",
+        "Specify the exception type to catch (use except Exception if you need a broad catch)."
+      ]
+    },
+    "res-err-010-rs-empty-err-arm": {
+      "message": [
+        "Err の分岐で何もせず、エラーを握りつぶしています",
+        "The Err arm does nothing, swallowing the error"
+      ],
+      "note": [
+        "ログに残す、? や return Err で呼び出し元へ返す、利用者に知らせる、のどれかをしてください。無視が正しいなら、理由をコメントに書いてください。",
+        "Log it, return it to the caller with ? or return Err, or notify the user. If ignoring it is correct, write the reason in a comment."
+      ]
+    },
+    "res-err-010-go-empty-err-check": {
+      "message": [
+        "if err != nil の中で何もせず、エラーを握りつぶしています",
+        "The if err != nil block does nothing, swallowing the error"
+      ],
+      "note": [
+        "ログに残す、return でエラーを返す（fmt.Errorf で文脈を付ける）、利用者に知らせる、のどれかをしてください。無視が正しいなら、理由をコメントに書いてください。",
+        "Log it, return the error with fmt.Errorf (adding context), or notify the user. If ignoring it is correct, write the reason in a comment."
+      ]
+    },
+    "res-err-010-go-discarded-recover": {
+      "message": [
+        "recover() の戻り値を捨てて、panic を握りつぶしています",
+        "The return value of recover() is discarded, swallowing the panic"
+      ],
+      "note": [
+        "戻り値を受け取り、ログに残してエラーとして返してください。",
+        "Capture the return value, log it, and return it as an error."
+      ]
+    },
+    "res-err-010-java-empty-catch": {
+      "message": [
+        "catch ブロックが空で、エラーを握りつぶしています",
+        "The catch block is empty, swallowing the error"
+      ],
+      "note": [
+        "ログに残す、呼び出し元へ投げ直す、利用者に知らせる、のどれかをしてください。無視が正しいなら、理由をコメントに書いてください。",
+        "Log it, rethrow it to the caller, or notify the user. If ignoring it is correct, write the reason in a comment."
+      ]
+    },
+    "res-err-010-java-catch-throwable": {
+      "message": [
+        "Throwable / Error を catch しています（OutOfMemoryError なども捕まえます）",
+        "Catches Throwable or Error (this also catches OutOfMemoryError)"
+      ],
+      "note": [
+        "捕まえる例外の型を書いてください（広く捕まえるなら Exception）。",
+        "Specify the exception type to catch (use Exception if you need a broad catch)."
+      ]
+    },
+    "res-retry-012-ts-unbounded-retry": {
+      "message": [
+        "回数の上限がないリトライに見えます",
+        "The retry looks like it has no upper limit on attempts"
+      ],
+      "note": [
+        "最大回数を決め、超えたらエラーを投げてください。待ち時間は指数的に伸ばし、ランダムな揺らぎ（ジッター）を加えてください。",
+        "Set a maximum number of attempts, and throw an error when it is exceeded. Increase the wait time exponentially, and add random jitter."
+      ]
+    },
+    "res-retry-012-py-unbounded-retry": {
+      "message": [
+        "回数の上限がないリトライに見えます",
+        "The retry looks like it has no upper limit on attempts"
+      ],
+      "note": [
+        "最大回数を決め、超えたら raise してください。待ち時間は指数的に伸ばし、ランダムな揺らぎ（ジッター）を加えてください（tenacity なども使えます）。",
+        "Set a maximum number of attempts, and raise when it is exceeded. Increase the wait time exponentially, and add random jitter (libraries such as tenacity also work)."
+      ]
+    },
+    "res-retry-012-rs-unbounded-retry": {
+      "message": [
+        "回数の上限がないリトライに見えます",
+        "The retry looks like it has no upper limit on attempts"
+      ],
+      "note": [
+        "最大回数を決め、超えたら Err を返してください。待ち時間は指数的に伸ばし、ランダムな揺らぎ（ジッター）を加えてください（backoff クレートなども使えます）。",
+        "Set a maximum number of attempts, and return Err when it is exceeded. Increase the wait time exponentially, and add random jitter (crates such as backoff also work)."
+      ]
+    },
+    "res-retry-012-go-unbounded-retry": {
+      "message": [
+        "回数の上限がないリトライに見えます",
+        "The retry looks like it has no upper limit on attempts"
+      ],
+      "note": [
+        "最大回数を決め、超えたらエラーを返してください。待ち時間は指数的に伸ばし、ランダムな揺らぎ（ジッター）を加えてください（cenkalti/backoff なども使えます）。",
+        "Set a maximum number of attempts, and return an error when it is exceeded. Increase the wait time exponentially, and add random jitter (libraries such as cenkalti/backoff also work)."
+      ]
+    },
+    "res-retry-012-java-unbounded-retry": {
+      "message": [
+        "回数の上限がないリトライに見えます",
+        "The retry looks like it has no upper limit on attempts"
+      ],
+      "note": [
+        "最大回数を決め、超えたら例外を投げてください。待ち時間は指数的に伸ばし、ランダムな揺らぎ（ジッター）を加えてください（Resilience4j の Retry なども使えます）。",
+        "Set a maximum number of attempts, and throw an exception when it is exceeded. Increase the wait time exponentially, and add random jitter (Resilience4j's Retry also works)."
+      ]
+    },
+    "res-timeout-011-ts-fetch": {
+      "message": [
+        "fetch にタイムアウトがありません",
+        "fetch has no timeout"
+      ],
+      "note": [
+        "{ signal: AbortSignal.timeout(ミリ秒) } を渡してください。相手が応答しないと、呼び出し側が止まり続けます。",
+        "Pass { signal: AbortSignal.timeout(milliseconds) }. If the peer never responds, the caller keeps waiting indefinitely."
+      ]
+    },
+    "res-timeout-011-py-http": {
+      "message": [
+        "HTTP 呼び出しにタイムアウトがありません",
+        "The HTTP call has no timeout"
+      ],
+      "note": [
+        "timeout=(接続秒, 読み取り秒) を渡してください。requests は既定ではタイムアウトしません。",
+        "Pass timeout=(connect seconds, read seconds). requests does not time out by default."
+      ]
+    },
+    "res-timeout-011-rs-http": {
+      "message": [
+        "HTTP クライアントにタイムアウトがありません",
+        "The HTTP client has no timeout"
+      ],
+      "note": [
+        "reqwest::Client::builder().timeout(Duration::from_secs(10)).build() のように、全体のタイムアウトを設定したクライアントを使ってください。reqwest は既定ではタイムアウトしません。",
+        "Use a client with an overall timeout, such as reqwest::Client::builder().timeout(Duration::from_secs(10)).build(). reqwest does not time out by default."
+      ]
+    },
+    "res-timeout-011-go-http": {
+      "message": [
+        "HTTP クライアントにタイムアウトがありません",
+        "The HTTP client has no timeout"
+      ],
+      "note": [
+        "&http.Client{Timeout: 10 * time.Second} のようにタイムアウトを設定したクライアントを使うか、context.WithTimeout を付けたリクエストを送ってください。http.Get などは、タイムアウトのない既定のクライアントを使います。",
+        "Use a client with a timeout, such as &http.Client{Timeout: 10 * time.Second}, or send requests with context.WithTimeout. http.Get and similar use the default client, which has no timeout."
+      ]
+    },
+    "res-timeout-011-go-server": {
+      "message": [
+        "HTTP サーバーに読み取りのタイムアウトがありません",
+        "The HTTP server has no read timeout"
+      ],
+      "note": [
+        "&http.Server{ReadHeaderTimeout: 5 * time.Second, ...} のように、タイムアウトを設定したサーバーを使ってください。http.ListenAndServe はタイムアウトなしで待ち続けます。",
+        "Use a server with timeouts, such as &http.Server{ReadHeaderTimeout: 5 * time.Second, ...}. http.ListenAndServe waits indefinitely with no timeout."
+      ]
+    },
+    "res-timeout-011-java-http": {
+      "message": [
+        "HTTP クライアントにタイムアウトがありません",
+        "The HTTP client has no timeout"
+      ],
+      "note": [
+        "HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)) と、リクエストごとの HttpRequest.Builder.timeout(...) を設定してください。RestTemplate や Apache HttpClient も、既定ではタイムアウトしません。",
+        "Set connectTimeout on HttpClient.newBuilder(), e.g. HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)), and set a per-request timeout with HttpRequest.Builder.timeout(...). RestTemplate and Apache HttpClient also have no timeout by default."
+      ]
+    },
+    "sec-crypto-008-ts-math-random-secret": {
+      "message": [
+        "Math.random() で秘密の値（トークン・ID など）を作っています",
+        "Math.random() is used to create a secret value (token, ID, etc.)"
+      ],
+      "note": [
+        "crypto.randomBytes / crypto.randomUUID / crypto.getRandomValues を使ってください。",
+        "Use crypto.randomBytes, crypto.randomUUID, or crypto.getRandomValues."
+      ]
+    },
+    "sec-crypto-008-ts-weak-hash": {
+      "message": [
+        "MD5 / SHA-1 を使っています",
+        "MD5 or SHA-1 is used"
+      ],
+      "note": [
+        "パスワードには argon2 / scrypt / bcrypt、改ざん検知には SHA-256 以上か HMAC を使ってください。チェックサム用途なら、その旨をコメントに書いてください。",
+        "For passwords, use argon2, scrypt, or bcrypt. For tamper detection, use SHA-256 or stronger, or HMAC. If it is used for checksums, state that in a comment."
+      ]
+    },
+    "sec-crypto-008-ts-weak-cipher": {
+      "message": [
+        "安全でない暗号の使い方（createCipher / ECB モード）です",
+        "An insecure cipher usage (createCipher or ECB mode)"
+      ],
+      "note": [
+        "crypto.createCipheriv で AES-256-GCM を使い、IV は毎回ランダムに作ってください。",
+        "Use AES-256-GCM with crypto.createCipheriv, and generate a random IV every time."
+      ]
+    },
+    "sec-crypto-008-ts-tls-off": {
+      "message": [
+        "TLS 証明書の検証を無効にしています",
+        "TLS certificate verification is disabled"
+      ],
+      "note": [
+        "検証は有効のままにしてください。社内 CA なら ca オプションで証明書を渡してください。",
+        "Keep verification enabled. For an internal CA, pass the certificate with the ca option."
+      ]
+    },
+    "sec-crypto-008-py-random-secret": {
+      "message": [
+        "random モジュールで秘密の値（トークン・ID など）を作っています",
+        "The random module is used to create a secret value (token, ID, etc.)"
+      ],
+      "note": [
+        "secrets.token_urlsafe / secrets.token_hex / secrets.randbelow を使ってください。",
+        "Use secrets.token_urlsafe, secrets.token_hex, or secrets.randbelow."
+      ]
+    },
+    "sec-crypto-008-py-weak-hash": {
+      "message": [
+        "MD5 / SHA-1 を使っています",
+        "MD5 or SHA-1 is used"
+      ],
+      "note": [
+        "パスワードには argon2 / scrypt / bcrypt、改ざん検知には SHA-256 以上か HMAC を使ってください。チェックサム用途なら usedforsecurity=False を付けてください。",
+        "For passwords, use argon2, scrypt, or bcrypt. For tamper detection, use SHA-256 or stronger, or HMAC. For checksums, add usedforsecurity=False."
+      ]
+    },
+    "sec-crypto-008-py-tls-off": {
+      "message": [
+        "TLS 証明書の検証を無効にしています",
+        "TLS certificate verification is disabled"
+      ],
+      "note": [
+        "検証は有効のままにしてください。社内 CA なら verify に CA 証明書のパスを渡してください。",
+        "Keep verification enabled. For an internal CA, pass the CA certificate path to verify."
+      ]
+    },
+    "sec-crypto-008-rs-weak-rng-secret": {
+      "message": [
+        "予測できる乱数（種を固定した乱数・暗号用ではない乱数）で、秘密の値（トークン・ID など）を作っています",
+        "A predictable random number generator (fixed seed or non-cryptographic RNG) is used to create a secret value (token, ID, etc.)"
+      ],
+      "note": [
+        "rand::rngs::OsRng か rand::thread_rng() を使い、種を固定しないでください。",
+        "Use rand::rngs::OsRng or rand::thread_rng(), and do not fix the seed."
+      ]
+    },
+    "sec-crypto-008-rs-weak-hash": {
+      "message": [
+        "MD5 / SHA-1 を使っています",
+        "MD5 or SHA-1 is used"
+      ],
+      "note": [
+        "パスワードには argon2 / scrypt / bcrypt、改ざん検知には SHA-256 以上（sha2 クレート）か HMAC を使ってください。チェックサム用途なら、その旨をコメントに書いてください。",
+        "For passwords, use argon2, scrypt, or bcrypt. For tamper detection, use SHA-256 or stronger (sha2 crate), or HMAC. If it is used for checksums, state that in a comment."
+      ]
+    },
+    "sec-crypto-008-rs-tls-off": {
+      "message": [
+        "TLS 証明書の検証を無効にしています",
+        "TLS certificate verification is disabled"
+      ],
+      "note": [
+        "検証は有効のままにしてください。社内 CA なら add_root_certificate で証明書を追加してください。",
+        "Keep verification enabled. For an internal CA, add the certificate with add_root_certificate."
+      ]
+    },
+    "sec-crypto-008-rs-weak-cipher": {
+      "message": [
+        "安全でない暗号（ECB モード・DES・RC4）を使っています",
+        "An insecure cipher (ECB mode, DES, or RC4) is used"
+      ],
+      "note": [
+        "aes-gcm や chacha20poly1305 などの認証付き暗号を使い、nonce は毎回ランダムに作ってください。",
+        "Use an authenticated cipher such as aes-gcm or chacha20poly1305, and generate a random nonce every time."
+      ]
+    },
+    "sec-crypto-008-go-math-rand-secret": {
+      "message": [
+        "math/rand で秘密の値（トークン・ID など）を作っています",
+        "math/rand is used to create a secret value (token, ID, etc.)"
+      ],
+      "note": [
+        "crypto/rand の rand.Read か rand.Text（Go 1.24 以降）を使ってください。",
+        "Use rand.Read from crypto/rand, or rand.Text (Go 1.24 and later)."
+      ]
+    },
+    "sec-crypto-008-go-weak-hash": {
+      "message": [
+        "MD5 / SHA-1 を使っています",
+        "MD5 or SHA-1 is used"
+      ],
+      "note": [
+        "パスワードには argon2 / scrypt / bcrypt（golang.org/x/crypto）、改ざん検知には SHA-256 以上か HMAC を使ってください。チェックサム用途なら、その旨をコメントに書いてください。",
+        "For passwords, use argon2, scrypt, or bcrypt (golang.org/x/crypto). For tamper detection, use SHA-256 or stronger, or HMAC. If it is used for checksums, state that in a comment."
+      ]
+    },
+    "sec-crypto-008-go-tls-off": {
+      "message": [
+        "TLS 証明書の検証を無効にしています（InsecureSkipVerify）",
+        "TLS certificate verification is disabled (InsecureSkipVerify)"
+      ],
+      "note": [
+        "検証は有効のままにしてください。社内 CA なら tls.Config の RootCAs に証明書を追加してください。",
+        "Keep verification enabled. For an internal CA, add the certificate to RootCAs in tls.Config."
+      ]
+    },
+    "sec-crypto-008-go-weak-cipher": {
+      "message": [
+        "安全でない暗号（DES・3DES・RC4）を使っています",
+        "An insecure cipher (DES, 3DES, or RC4) is used"
+      ],
+      "note": [
+        "AES-GCM（crypto/cipher の NewGCM）や chacha20poly1305 などの認証付き暗号を使い、nonce は毎回ランダムに作ってください。",
+        "Use an authenticated cipher such as AES-GCM (NewGCM in crypto/cipher) or chacha20poly1305, and generate a random nonce every time."
+      ]
+    },
+    "sec-crypto-008-java-weak-random-secret": {
+      "message": [
+        "java.util.Random などで秘密の値（トークン・ID など）を作っています",
+        "java.util.Random or similar is used to create a secret value (token, ID, etc.)"
+      ],
+      "note": [
+        "java.security.SecureRandom を使ってください。",
+        "Use java.security.SecureRandom."
+      ]
+    },
+    "sec-crypto-008-java-weak-hash": {
+      "message": [
+        "MD5 / SHA-1 を使っています",
+        "MD5 or SHA-1 is used"
+      ],
+      "note": [
+        "パスワードには argon2 / scrypt / bcrypt（Spring Security の PasswordEncoder など）、改ざん検知には SHA-256 以上か HMAC を使ってください。チェックサム用途なら、その旨をコメントに書いてください。",
+        "For passwords, use argon2, scrypt, or bcrypt (such as Spring Security's PasswordEncoder). For tamper detection, use SHA-256 or stronger, or HMAC. If it is used for checksums, state that in a comment."
+      ]
+    },
+    "sec-crypto-008-java-weak-cipher": {
+      "message": [
+        "安全でない暗号の使い方（ECB モード・DES・RC4 など）です",
+        "An insecure cipher usage (ECB mode, DES, RC4, etc.)"
+      ],
+      "note": [
+        "Cipher.getInstance(\"AES/GCM/NoPadding\") を使い、IV は毎回 SecureRandom で作ってください。\"AES\" だけを指定すると ECB モードになります。",
+        "Use Cipher.getInstance('AES/GCM/NoPadding'), and generate the IV every time with SecureRandom. Specifying only 'AES' selects ECB mode."
+      ]
+    },
+    "sec-crypto-008-java-tls-off": {
+      "message": [
+        "TLS 証明書・ホスト名の検証を無効にしています",
+        "TLS certificate and hostname verification is disabled"
+      ],
+      "note": [
+        "検証は有効のままにしてください。社内 CA なら、その証明書を入れた TrustStore を使ってください。",
+        "Keep verification enabled. For an internal CA, use a TrustStore that contains its certificate."
+      ]
+    },
+    "sec-deser-009-py-pickle": {
+      "message": [
+        "pickle などで、任意のコードを実行しうる形式を読み込んでいます",
+        "A format that can execute arbitrary code (such as pickle) is loaded"
+      ],
+      "note": [
+        "外から来るデータは JSON などのデータ専用の形式で読み込んでください。",
+        "Load external data in a data-only format such as JSON."
+      ]
+    },
+    "sec-deser-009-py-yaml-load": {
+      "message": [
+        "YAML を安全でないローダーで読み込んでいます",
+        "YAML is loaded with an unsafe loader"
+      ],
+      "note": [
+        "yaml.safe_load を使うか、Loader=yaml.SafeLoader を指定してください。",
+        "Use yaml.safe_load, or specify Loader=yaml.SafeLoader."
+      ]
+    },
+    "sec-deser-009-ts-unsafe-lib": {
+      "message": [
+        "関数まで復元する（コードを実行しうる）シリアライズライブラリを使っています",
+        "A serialization library that restores functions (and so can execute code) is used"
+      ],
+      "note": [
+        "外から来るデータは JSON.parse で読み、スキーマで検証してください。",
+        "Parse external data with JSON.parse, and validate it against a schema."
+      ]
+    },
+    "sec-deser-009-java-object-stream": {
+      "message": [
+        "ObjectInputStream などで、任意のコードを実行しうる形式を読み込んでいます",
+        "ObjectInputStream or similar loads a format that can execute arbitrary code"
+      ],
+      "note": [
+        "外から来るデータは JSON などのデータ専用の形式で、型を決めた DTO に読み込んでください。どうしても必要なら ObjectInputFilter で読み込めるクラスを限定してください。",
+        "Load external data in a data-only format such as JSON into a typed DTO. If you really need it, restrict the loadable classes with ObjectInputFilter."
+      ]
+    },
+    "sec-deser-009-java-snakeyaml": {
+      "message": [
+        "SnakeYAML を SafeConstructor なしで使っています",
+        "SnakeYAML is used without SafeConstructor"
+      ],
+      "note": [
+        "new Yaml(new SafeConstructor(new LoaderOptions())) のように、任意のクラスを作らないコンストラクタを指定してください（SnakeYAML 1.x の既定は安全ではありません）。",
+        "Specify a constructor that does not instantiate arbitrary classes, such as new Yaml(new SafeConstructor(new LoaderOptions())). The SnakeYAML 1.x default is unsafe."
+      ]
+    },
+    "sec-inj-002-ts-sql-concat": {
+      "message": [
+        "SQL を文字列の連結で組み立てています",
+        "SQL is built by concatenating strings"
+      ],
+      "note": [
+        "プレースホルダ（$1 や ?）に値を渡すか、クエリビルダー・タグ付きテンプレート（sql`...`）を使ってください。",
+        "Pass values to placeholders ($1 or ?), or use a query builder or a tagged template (sql`...`)."
+      ]
+    },
+    "sec-inj-002-ts-sql-template": {
+      "message": [
+        "SQL をテンプレート文字列への埋め込みで組み立てています",
+        "SQL is built by embedding values in a template string"
+      ],
+      "note": [
+        "プレースホルダに値を渡すか、値を自動でエスケープするタグ付きテンプレート（sql`...`、Prisma の $queryRaw`...`）を使ってください。",
+        "Pass values to placeholders, or use a tagged template that escapes values automatically (sql`...`, or Prisma's $queryRaw`...`)."
+      ]
+    },
+    "sec-inj-002-py-sql-fstring": {
+      "message": [
+        "SQL を f-string で組み立てています",
+        "SQL is built with an f-string"
+      ],
+      "note": [
+        "cursor.execute(\"... WHERE id = %s\", (value,)) のようにパラメータで渡してください。",
+        "Pass values as parameters, such as cursor.execute(\"... WHERE id = %s\", (value,))."
+      ]
+    },
+    "sec-inj-002-py-sql-format": {
+      "message": [
+        "SQL を %・+・format で組み立てています",
+        "SQL is built with %, +, or format"
+      ],
+      "note": [
+        "cursor.execute(\"... WHERE id = %s\", (value,)) のようにパラメータで渡してください。",
+        "Pass values as parameters, such as cursor.execute(\"... WHERE id = %s\", (value,))."
+      ]
+    },
+    "sec-inj-002-rs-sql-format": {
+      "message": [
+        "SQL を format! で組み立てています",
+        "SQL is built with format!"
+      ],
+      "note": [
+        "sqlx の query(\"... WHERE id = $1\").bind(id) や rusqlite の params![...] のように、プレースホルダに値を渡してください。",
+        "Pass values to placeholders, such as sqlx's query(\"... WHERE id = $1\").bind(id) or rusqlite's params![...]."
+      ]
+    },
+    "sec-inj-002-rs-sql-concat": {
+      "message": [
+        "SQL を文字列の連結で組み立てています",
+        "SQL is built by concatenating strings"
+      ],
+      "note": [
+        "sqlx の query(\"... WHERE id = $1\").bind(id) や rusqlite の params![...] のように、プレースホルダに値を渡してください。",
+        "Pass values to placeholders, such as sqlx's query(\"... WHERE id = $1\").bind(id) or rusqlite's params![...]."
+      ]
+    },
+    "sec-inj-002-go-sql-sprintf": {
+      "message": [
+        "SQL を fmt.Sprintf で組み立てています",
+        "SQL is built with fmt.Sprintf"
+      ],
+      "note": [
+        "db.Query(\"... WHERE id = ?\", id)（PostgreSQL なら $1）のように、プレースホルダに値を渡してください。",
+        "Pass values to placeholders, such as db.Query(\"... WHERE id = ?\", id) (use $1 with PostgreSQL)."
+      ]
+    },
+    "sec-inj-002-go-sql-concat": {
+      "message": [
+        "SQL を文字列の連結で組み立てています",
+        "SQL is built by concatenating strings"
+      ],
+      "note": [
+        "db.Query(\"... WHERE id = ?\", id)（PostgreSQL なら $1）のように、プレースホルダに値を渡してください。",
+        "Pass values to placeholders, such as db.Query(\"... WHERE id = ?\", id) (use $1 with PostgreSQL)."
+      ]
+    },
+    "sec-inj-002-java-sql-concat": {
+      "message": [
+        "SQL を文字列の連結で組み立てています",
+        "SQL is built by concatenating strings"
+      ],
+      "note": [
+        "PreparedStatement の ? に setString / setLong で値を渡すか、JPA の名前付きパラメータ（:name）・クエリビルダーを使ってください。",
+        "Bind values to the ? placeholders with setString or setLong on a PreparedStatement, or use JPA named parameters (:name) or a query builder."
+      ]
+    },
+    "sec-inj-002-java-sql-format": {
+      "message": [
+        "SQL を String.format / formatted で組み立てています",
+        "SQL is built with String.format or formatted"
+      ],
+      "note": [
+        "PreparedStatement の ? に setString / setLong で値を渡すか、JPA の名前付きパラメータ（:name）・クエリビルダーを使ってください。",
+        "Bind values to the ? placeholders with setString or setLong on a PreparedStatement, or use JPA named parameters (:name) or a query builder."
+      ]
+    },
+    "sec-inj-003-ts-eval": {
+      "message": [
+        "eval / new Function で文字列をコードとして実行しています",
+        "eval or new Function runs a string as code"
+      ],
+      "note": [
+        "データは JSON.parse で読み、処理の切り替えは対応表（オブジェクトや Map）で行ってください。",
+        "Read data with JSON.parse, and switch behavior with a lookup table (an object or Map)."
+      ]
+    },
+    "sec-inj-003-ts-shell-string": {
+      "message": [
+        "シェルに渡すコマンドを、文字列の埋め込み・連結で組み立てています",
+        "The command passed to a shell is built by embedding or concatenating strings"
+      ],
+      "note": [
+        "execFile / spawn に「コマンド」と「引数の配列」を分けて渡してください（シェルを通さない）。",
+        "Pass the command and its argument array separately to execFile or spawn, so that no shell is involved."
+      ]
+    },
+    "sec-inj-003-ts-shell-true": {
+      "message": [
+        "spawn / execFile で shell: true を指定しています",
+        "spawn or execFile is called with shell: true"
+      ],
+      "note": [
+        "shell: true にすると引数がシェルで解釈されます。外部の値が混ざるなら外してください。",
+        "With shell: true, arguments are interpreted by the shell. Remove it if external values are mixed in."
+      ]
+    },
+    "sec-inj-003-py-shell-true": {
+      "message": [
+        "shell=True のコマンドに、組み立てた文字列を渡しています",
+        "A hand-built string is passed to a command with shell=True"
+      ],
+      "note": [
+        "subprocess.run([\"cmd\", arg]) のように引数をリストで渡し、shell=True を外してください。",
+        "Pass arguments as a list, such as subprocess.run([\"cmd\", arg]), and remove shell=True."
+      ]
+    },
+    "sec-inj-003-py-os-system": {
+      "message": [
+        "os.system / os.popen に組み立てた文字列を渡しています",
+        "A hand-built string is passed to os.system or os.popen"
+      ],
+      "note": [
+        "subprocess.run([\"cmd\", arg]) のように引数をリストで渡してください。",
+        "Pass arguments as a list, such as subprocess.run([\"cmd\", arg])."
+      ]
+    },
+    "sec-inj-003-py-eval": {
+      "message": [
+        "eval / exec で文字列をコードとして実行しています",
+        "eval or exec runs a string as code"
+      ],
+      "note": [
+        "リテラルの読み込みは ast.literal_eval、データは json.loads、処理の切り替えは辞書で行ってください。",
+        "For literal parsing, use ast.literal_eval. For data, use json.loads. Switch behavior with a dictionary."
+      ]
+    },
+    "sec-inj-003-rs-shell-string": {
+      "message": [
+        "シェル（sh -c など）に、組み立てた文字列を渡しています",
+        "A hand-built string is passed to a shell (such as sh -c)"
+      ],
+      "note": [
+        "Command::new(\"git\").arg(\"log\").arg(&branch) のように、シェルを通さずにプログラムと引数を分けて渡してください。",
+        "Pass the program and its arguments separately, without a shell, such as Command::new(\"git\").arg(\"log\").arg(&branch)."
+      ]
+    },
+    "sec-inj-003-go-shell-string": {
+      "message": [
+        "シェル（sh -c など）に、組み立てた文字列を渡しています",
+        "A hand-built string is passed to a shell (such as sh -c)"
+      ],
+      "note": [
+        "exec.Command(\"git\", \"log\", branch) のように、シェルを通さずにプログラムと引数を分けて渡してください。",
+        "Pass the program and its arguments separately, without a shell, such as exec.Command(\"git\", \"log\", branch)."
+      ]
+    },
+    "sec-inj-003-java-runtime-exec": {
+      "message": [
+        "Runtime.exec に、組み立てた文字列を渡しています",
+        "A hand-built string is passed to Runtime.exec"
+      ],
+      "note": [
+        "new ProcessBuilder(\"git\", \"log\", branch) のように、プログラムと引数を分けて渡してください。1つの文字列で渡すと空白で区切られるため、引数を付け足されます。",
+        "Pass the program and its arguments separately, such as new ProcessBuilder(\"git\", \"log\", branch). A single string is split on whitespace, so extra arguments can be injected."
+      ]
+    },
+    "sec-inj-003-java-shell": {
+      "message": [
+        "シェル（sh -c など）に、組み立てた文字列を渡しています",
+        "A hand-built string is passed to a shell (such as sh -c)"
+      ],
+      "note": [
+        "new ProcessBuilder(\"git\", \"log\", branch) のように、シェルを通さずにプログラムと引数を分けて渡してください。",
+        "Pass the program and its arguments separately, without a shell, such as new ProcessBuilder(\"git\", \"log\", branch)."
+      ]
+    },
+    "sec-inj-003-java-script-eval": {
+      "message": [
+        "ScriptEngine・GroovyShell・SpEL などで、文字列をコードとして実行しています",
+        "A string is executed as code by ScriptEngine, GroovyShell, SpEL, or similar"
+      ],
+      "note": [
+        "データは Jackson などで JSON として読み、処理の切り替えは Map や enum で行ってください。式の評価が必要なら、固定の式だけを使ってください。",
+        "Read data as JSON with Jackson, and switch behavior with a Map or enum. If you need expression evaluation, allow only fixed expressions."
+      ]
+    },
+    "sec-iv-001-ts-raw-request": {
+      "message": [
+        "外部入力（req.body / query / params）をスキーマで検証せずに使っています",
+        "External input (req.body, query, or params) is used without schema validation"
+      ],
+      "note": [
+        "境界でスキーマ（Zod など）の parse / safeParse を通し、検証済みの値だけを内側へ渡してください。",
+        "Pass it through a schema parse or safeParse (such as Zod) at the boundary, and pass only validated values inward."
+      ]
+    },
+    "sec-iv-001-py-raw-request": {
+      "message": [
+        "外部入力（request.json / args / form など）をスキーマで検証せずに使っています",
+        "External input (request.json, args, form, etc.) is used without schema validation"
+      ],
+      "note": [
+        "境界で Pydantic の model_validate や marshmallow の load を通し、検証済みの値だけを内側へ渡してください。",
+        "Pass it through Pydantic model_validate or marshmallow load at the boundary, and pass only validated values inward."
+      ]
+    },
+    "sec-iv-001-rs-untyped-extractor": {
+      "message": [
+        "外部入力（リクエストの本文・クエリ）を、型のない値（serde_json::Value / HashMap）で受け取っています",
+        "External input (request body or query) is received as untyped values (serde_json::Value or HashMap)"
+      ],
+      "note": [
+        "項目と型を定義した構造体（#[derive(Deserialize)]）で受け、範囲などの制約は validator などで確かめてから、検証済みの値だけを内側へ渡してください。",
+        "Receive it into a struct with defined fields and types (#[derive(Deserialize)]), check constraints such as ranges with validator or similar, and pass only validated values inward."
+      ]
+    },
+    "sec-iv-001-go-raw-request": {
+      "message": [
+        "外部入力（クエリ・フォーム・パスの値）を検証せずに使っています",
+        "External input (query, form, or path values) is used without validation"
+      ],
+      "note": [
+        "構造体にデコードして validator などで検証するか、strconv などで型に変換してエラーを確かめてから、検証済みの値だけを内側へ渡してください。",
+        "Decode it into a struct and validate it with validator or similar, or convert it to types with strconv and check the errors. Then pass only validated values inward."
+      ]
+    },
+    "sec-iv-001-java-raw-request": {
+      "message": [
+        "外部入力（request.getParameter など）を検証せずに使っています",
+        "External input (request.getParameter, etc.) is used without validation"
+      ],
+      "note": [
+        "値を DTO にまとめて Bean Validation（@Valid と @NotNull・@Size など）で検証するか、型に変換して失敗を確かめてから、検証済みの値だけを内側へ渡してください。",
+        "Group the values into a DTO and validate it with Bean Validation (@Valid, @NotNull, @Size, etc.), or convert to types and check for failures. Then pass only validated values inward."
+      ]
+    },
+    "sec-iv-001-java-unvalidated-body": {
+      "message": [
+        "@RequestBody / @ModelAttribute の引数を、型を定義した DTO と @Valid で検証していません",
+        "The @RequestBody or @ModelAttribute argument is not validated by a typed DTO with @Valid"
+      ],
+      "note": [
+        "DTO に Bean Validation の制約（@NotNull・@Size など）を付け、引数に @Valid（または @Validated）を付けてください。Map や JsonNode のまま受け取らないでください。署名の検証などで生の本文が必要な場合（String・byte[]）は対象外です。",
+        "Add Bean Validation constraints (@NotNull, @Size, etc.) to the DTO, and add @Valid (or @Validated) to the parameter. Do not accept Map or JsonNode as-is. Raw bodies needed for signature verification (String or byte[]) are excluded."
+      ]
+    },
+    "sec-leak-006-ts-log-secret": {
+      "message": [
+        "秘密情報らしき値をログに出しています",
+        "A value that looks like a secret is logged"
+      ],
+      "note": [
+        "ログには出さないか、redact / mask で伏せてから出してください。",
+        "Do not log it, or mask it with redact or a similar function before logging."
+      ]
+    },
+    "sec-leak-006-ts-stack-to-client": {
+      "message": [
+        "スタックトレースをクライアントへの応答に含めています",
+        "A stack trace is included in the response to the client"
+      ],
+      "note": [
+        "応答には一般的なエラーメッセージと問い合わせ用の ID だけを返し、詳細はサーバーのログに残してください。",
+        "Return only a generic error message and a request ID for support. Keep the details in server logs."
+      ]
+    },
+    "sec-leak-006-py-log-secret": {
+      "message": [
+        "秘密情報らしき値をログに出しています",
+        "A value that looks like a secret is logged"
+      ],
+      "note": [
+        "ログには出さないか、redact / mask で伏せてから出してください。",
+        "Do not log it, or mask it with redact or a similar function before logging."
+      ]
+    },
+    "sec-leak-006-py-traceback-response": {
+      "message": [
+        "スタックトレースをクライアントへの応答に含めています",
+        "A stack trace is included in the response to the client"
+      ],
+      "note": [
+        "応答には一般的なエラーメッセージと問い合わせ用の ID だけを返し、詳細はサーバーのログに残してください。",
+        "Return only a generic error message and a request ID for support. Keep the details in server logs."
+      ]
+    },
+    "sec-leak-006-rs-log-secret": {
+      "message": [
+        "秘密情報らしき値をログに出しています",
+        "A value that looks like a secret is logged"
+      ],
+      "note": [
+        "ログには出さないか、伏せた値を出してください。secrecy クレートの SecretString で包むと、Debug 出力でも伏せられます。",
+        "Do not log it, or log a masked value. Wrapping it in SecretString from the secrecy crate also hides it in Debug output."
+      ]
+    },
+    "sec-leak-006-rs-debug-error-to-client": {
+      "message": [
+        "エラーの詳細（Debug 表示）をクライアントへの応答に含めています",
+        "Error details (Debug output) are included in the response to the client"
+      ],
+      "note": [
+        "{:?} の表示には、内部の情報やバックトレースが含まれることがあります。応答には一般的なメッセージと問い合わせ用の ID だけを返し、詳細はサーバーのログに残してください。",
+        "Debug output ({:?}) can contain internal information or backtraces. Return only a generic message and a request ID for support, and keep the details in server logs."
+      ]
+    },
+    "sec-leak-006-go-log-secret": {
+      "message": [
+        "秘密情報らしき値をログに出しています",
+        "A value that looks like a secret is logged"
+      ],
+      "note": [
+        "ログには出さないか、伏せた値を出してください。slog なら LogValuer を実装した型で包むと、出力時に伏せられます。",
+        "Do not log it, or log a masked value. With slog, wrap the value in a type that implements LogValuer so it is hidden on output."
+      ]
+    },
+    "sec-leak-006-go-stack-to-client": {
+      "message": [
+        "スタックトレースをクライアントへの応答に含めています",
+        "A stack trace is included in the response to the client"
+      ],
+      "note": [
+        "応答には一般的なエラーメッセージと問い合わせ用の ID だけを返し、詳細はサーバーのログに残してください。",
+        "Return only a generic error message and a request ID for support. Keep the details in server logs."
+      ]
+    },
+    "sec-leak-006-java-log-secret": {
+      "message": [
+        "秘密情報らしき値をログに出しています",
+        "A value that looks like a secret is logged"
+      ],
+      "note": [
+        "ログには出さないか、伏せた値を出してください。toString にも秘密情報を含めないでください。",
+        "Do not log it, or log a masked value. Do not include secrets in toString either."
+      ]
+    },
+    "sec-leak-006-java-stack-to-client": {
+      "message": [
+        "スタックトレースをクライアントへの応答に含めています",
+        "A stack trace is included in the response to the client"
+      ],
+      "note": [
+        "応答には一般的なエラーメッセージと問い合わせ用の ID だけを返し、詳細はサーバーのログに残してください。",
+        "Return only a generic error message and a request ID for support. Keep the details in server logs."
+      ]
+    },
+    "sec-path-004-ts-user-path": {
+      "message": [
+        "外部入力をそのままファイルのパスに使っています",
+        "External input is used directly as a file path"
+      ],
+      "note": [
+        "path.resolve で絶対パスにしたあと、基準ディレクトリの内側か（startsWith(base + path.sep)）を確かめてから使ってください。Express の sendFile なら root オプションを使えます。",
+        "Make it absolute with path.resolve, then check that it is inside the base directory (startsWith(base + path.sep)) before using it. With Express's sendFile, you can use the root option."
+      ]
+    },
+    "sec-path-004-py-user-path": {
+      "message": [
+        "外部入力をそのままファイルのパスに使っています",
+        "External input is used directly as a file path"
+      ],
+      "note": [
+        "Path(base, name).resolve() が base.resolve() の内側か（is_relative_to）を確かめてから使ってください。Flask なら send_from_directory を使えます。",
+        "Check that Path(base, name).resolve() is inside base.resolve() (is_relative_to) before using it. With Flask, you can use send_from_directory."
+      ]
+    },
+    "sec-path-004-rs-user-path": {
+      "message": [
+        "外部入力（Path / Query などで受け取った値）をそのままファイルのパスに使っています",
+        "External input (a value received through Path, Query, etc.) is used directly as a file path"
+      ],
+      "note": [
+        "base.join(name).canonicalize() が base の内側か（starts_with(&base)）を確かめてから使ってください。ファイル名だけを受けるなら、Path::new(&name).file_name() で取り出してください。",
+        "Check that base.join(name).canonicalize() is inside base (starts_with(&base)) before using it. If you only accept a file name, extract it with Path::new(&name).file_name()."
+      ]
+    },
+    "sec-path-004-go-user-path": {
+      "message": [
+        "外部入力をそのままファイルのパスに使っています",
+        "External input is used directly as a file path"
+      ],
+      "note": [
+        "filepath.Join のあと、filepath.Rel や strings.HasPrefix で基準ディレクトリの内側か確かめてから使ってください（Go 1.24 以降は os.OpenRoot も使えます）。ファイル名だけを受けるなら filepath.Base で取り出してください。",
+        "After filepath.Join, check that the result is inside the base directory with filepath.Rel or strings.HasPrefix before using it (Go 1.24 and later can also use os.OpenRoot). If you only accept a file name, extract it with filepath.Base."
+      ]
+    },
+    "sec-path-004-java-user-path": {
+      "message": [
+        "外部入力をそのままファイルのパスに使っています",
+        "External input is used directly as a file path"
+      ],
+      "note": [
+        "base.resolve(name).normalize() が base の内側か（startsWith(base)）を確かめてから使ってください。ファイル名だけを受けるなら Path.of(name).getFileName() で取り出してください。",
+        "Check that base.resolve(name).normalize() is inside base (startsWith(base)) before using it. If you only accept a file name, extract it with Path.of(name).getFileName()."
+      ]
+    },
+    "sec-secret-005-ts-named-literal": {
+      "message": [
+        "秘密情報らしき値をコードに直接書いています",
+        "A value that looks like a secret is written directly in code"
+      ],
+      "note": [
+        "環境変数かシークレット管理サービスから読み込んでください。テスト用の値なら、テスト専用の設定ファイルに置いてください。",
+        "Load it from an environment variable or a secrets management service. For test values, put them in a test-only config file."
+      ]
+    },
+    "sec-secret-005-ts-known-format": {
+      "message": [
+        "既知の形式のアクセスキー・秘密鍵がコードに含まれています",
+        "An access key or private key in a known format is included in the code"
+      ],
+      "note": [
+        "すぐに鍵を無効化（ローテーション）し、環境変数かシークレット管理サービスから読み込む形に直してください。",
+        "Revoke the key immediately (rotate it), and change the code to load it from an environment variable or a secrets management service."
+      ]
+    },
+    "sec-secret-005-py-named-literal": {
+      "message": [
+        "秘密情報らしき値をコードに直接書いています",
+        "A value that looks like a secret is written directly in code"
+      ],
+      "note": [
+        "os.environ かシークレット管理サービスから読み込んでください。テスト用の値なら、テスト専用の設定ファイルに置いてください。",
+        "Load it from os.environ or a secrets management service. For test values, put them in a test-only config file."
+      ]
+    },
+    "sec-secret-005-py-known-format": {
+      "message": [
+        "既知の形式のアクセスキー・秘密鍵がコードに含まれています",
+        "An access key or private key in a known format is included in the code"
+      ],
+      "note": [
+        "すぐに鍵を無効化（ローテーション）し、os.environ かシークレット管理サービスから読み込む形に直してください。",
+        "Revoke the key immediately (rotate it), and change the code to load it from os.environ or a secrets management service."
+      ]
+    },
+    "sec-secret-005-rs-named-literal": {
+      "message": [
+        "秘密情報らしき値をコードに直接書いています",
+        "A value that looks like a secret is written directly in code"
+      ],
+      "note": [
+        "std::env::var で環境変数から読み込むか、シークレット管理サービスから取得してください。テスト用の値なら、テスト専用の設定ファイルに置いてください。",
+        "Read it from an environment variable with std::env::var, or fetch it from a secrets management service. For test values, put them in a test-only config file."
+      ]
+    },
+    "sec-secret-005-rs-known-format": {
+      "message": [
+        "既知の形式のアクセスキー・秘密鍵がコードに含まれています",
+        "An access key or private key in a known format is included in the code"
+      ],
+      "note": [
+        "すぐに鍵を無効化（ローテーション）し、std::env::var で環境変数から読み込むか、シークレット管理サービスから取得する形に直してください。",
+        "Revoke the key immediately (rotate it), and change the code to read it with std::env::var from an environment variable or fetch it from a secrets management service."
+      ]
+    },
+    "sec-secret-005-go-named-literal": {
+      "message": [
+        "秘密情報らしき値をコードに直接書いています",
+        "A value that looks like a secret is written directly in code"
+      ],
+      "note": [
+        "os.Getenv で環境変数から読み込むか、シークレット管理サービスから取得してください。テスト用の値なら、テスト専用の設定ファイルに置いてください。",
+        "Read it from an environment variable with os.Getenv, or fetch it from a secrets management service. For test values, put them in a test-only config file."
+      ]
+    },
+    "sec-secret-005-go-known-format": {
+      "message": [
+        "既知の形式のアクセスキー・秘密鍵がコードに含まれています",
+        "An access key or private key in a known format is included in the code"
+      ],
+      "note": [
+        "すぐに鍵を無効化（ローテーション）し、os.Getenv で環境変数から読み込むか、シークレット管理サービスから取得する形に直してください。",
+        "Revoke the key immediately (rotate it), and change the code to read it with os.Getenv from an environment variable or fetch it from a secrets management service."
+      ]
+    },
+    "sec-secret-005-java-named-literal": {
+      "message": [
+        "秘密情報らしき値をコードに直接書いています",
+        "A value that looks like a secret is written directly in code"
+      ],
+      "note": [
+        "System.getenv で環境変数から読み込むか、シークレット管理サービスから取得してください。Spring なら、環境変数で上書きできる設定から読み込んでください。",
+        "Read it from an environment variable with System.getenv, or fetch it from a secrets management service. With Spring, load it from configuration that can be overridden by environment variables."
+      ]
+    },
+    "sec-secret-005-java-known-format": {
+      "message": [
+        "既知の形式のアクセスキー・秘密鍵がコードに含まれています",
+        "An access key or private key in a known format is included in the code"
+      ],
+      "note": [
+        "すぐに鍵を無効化（ローテーション）し、System.getenv で環境変数から読み込むか、シークレット管理サービスから取得する形に直してください。",
+        "Revoke the key immediately (rotate it), and change the code to read it with System.getenv from an environment variable or fetch it from a secrets management service."
+      ]
+    },
+    "sim-clever-012-ts-nested-ternary": {
+      "message": [
+        "三項演算子が入れ子になっています",
+        "Nested ternary expression"
+      ],
+      "note": [
+        "if 文か、早期リターンする小さな関数に書き直してください。",
+        "Rewrite it as an if statement, or as a small function with early returns."
+      ]
+    },
+    "sim-clever-012-ts-bit-trick": {
+      "message": [
+        "~~x のようなビット演算の小技で数値を変換しています",
+        "A bit-manipulation trick such as ~~x is used to convert a number"
+      ],
+      "note": [
+        "Math.trunc(x) など、意図が名前で分かる関数を使ってください。",
+        "Use a function whose intent is clear from its name, such as Math.trunc(x)."
+      ]
+    },
+    "sim-clever-012-py-nested-conditional": {
+      "message": [
+        "条件式（a if c else b）が入れ子になっています",
+        "Nested conditional expression (a if c else b)"
+      ],
+      "note": [
+        "if 文か、早期リターンする小さな関数に書き直してください。",
+        "Rewrite it as an if statement, or as a small function with early returns."
+      ]
+    },
+    "sim-clever-012-py-multi-for-comprehension": {
+      "message": [
+        "内包表記の中で for を2回以上使っています",
+        "Comprehension uses two or more for clauses"
+      ],
+      "note": [
+        "普通の for 文に書き直すか、内側を関数に分けてください。",
+        "Rewrite it as a regular for loop, or move the inner part into a function."
+      ]
+    },
+    "sim-clever-012-java-nested-ternary": {
+      "message": [
+        "三項演算子が入れ子になっています",
+        "Nested ternary expression"
+      ],
+      "note": [
+        "if 文か、早期リターンする小さなメソッドに書き直してください。",
+        "Rewrite it as an if statement, or as a small method with early returns."
+      ]
+    },
+    "sim-comment-013-ts-commented-out-code": {
+      "message": [
+        "コメントアウトしたコードが残っています",
+        "Commented-out code is left in place"
+      ],
+      "note": [
+        "古いコードは git の履歴に残っているので、消してください。残す理由があるなら、その理由を文章で書いてください。",
+        "Delete old code, since it remains in git history. If there is a reason to keep it, write that reason in prose."
+      ]
+    },
+    "sim-comment-013-py-commented-out-code": {
+      "message": [
+        "コメントアウトしたコードが残っています",
+        "Commented-out code is left in place"
+      ],
+      "note": [
+        "古いコードは git の履歴に残っているので、消してください。残す理由があるなら、その理由を文章で書いてください。",
+        "Delete old code, since it remains in git history. If there is a reason to keep it, write that reason in prose."
+      ]
+    },
+    "sim-comment-013-rs-commented-out-code": {
+      "message": [
+        "コメントアウトしたコードが残っています",
+        "Commented-out code is left in place"
+      ],
+      "note": [
+        "古いコードは git の履歴に残っているので、消してください。残す理由があるなら、その理由を文章で書いてください。",
+        "Delete old code, since it remains in git history. If there is a reason to keep it, write that reason in prose."
+      ]
+    },
+    "sim-comment-013-go-commented-out-code": {
+      "message": [
+        "コメントアウトしたコードが残っています",
+        "Commented-out code is left in place"
+      ],
+      "note": [
+        "古いコードは git の履歴に残っているので、消してください。残す理由があるなら、その理由を文章で書いてください。",
+        "Delete old code, since it remains in git history. If there is a reason to keep it, write that reason in prose."
+      ]
+    },
+    "sim-comment-013-java-commented-out-code": {
+      "message": [
+        "コメントアウトしたコードが残っています",
+        "Commented-out code is left in place"
+      ],
+      "note": [
+        "古いコードは git の履歴に残っているので、消してください。残す理由があるなら、その理由を文章で書いてください。",
+        "Delete old code, since it remains in git history. If there is a reason to keep it, write that reason in prose."
+      ]
+    },
+    "sim-cond-006-ts-complex-condition": {
+      "message": [
+        "&& / || が3つ以上つながった条件式です",
+        "A condition chains three or more && / || operators"
+      ],
+      "note": [
+        "const canCheckout = isLoggedIn && hasItems のように、条件のまとまりに名前を付けてください。",
+        "Name each group of conditions, for example: const canCheckout = isLoggedIn && hasItems."
+      ]
+    },
+    "sim-cond-006-py-complex-condition": {
+      "message": [
+        "and / or が3つ以上つながった条件式です",
+        "A condition chains three or more and / or operators"
+      ],
+      "note": [
+        "can_checkout = is_logged_in and has_items のように、条件のまとまりに名前を付けてください。",
+        "Name each group of conditions, for example: can_checkout = is_logged_in and has_items."
+      ]
+    },
+    "sim-cond-006-rs-complex-condition": {
+      "message": [
+        "&& / || が3つ以上つながった条件式です",
+        "A condition chains three or more && / || operators"
+      ],
+      "note": [
+        "let can_checkout = is_logged_in && has_items; のように、条件のまとまりに名前を付けてください。",
+        "Name each group of conditions, for example: let can_checkout = is_logged_in && has_items;"
+      ]
+    },
+    "sim-cond-006-go-complex-condition": {
+      "message": [
+        "&& / || が3つ以上つながった条件式です",
+        "A condition chains three or more && / || operators"
+      ],
+      "note": [
+        "canCheckout := isLoggedIn && hasItems のように、条件のまとまりに名前を付けてください。",
+        "Name each group of conditions, for example: canCheckout := isLoggedIn && hasItems"
+      ]
+    },
+    "sim-cond-006-java-complex-condition": {
+      "message": [
+        "&& / || が3つ以上つながった条件式です",
+        "A condition chains three or more && / || operators"
+      ],
+      "note": [
+        "boolean canCheckout = isLoggedIn && hasItems; のように、条件のまとまりに名前を付けてください。",
+        "Name each group of conditions, for example: boolean canCheckout = isLoggedIn && hasItems;"
+      ]
+    },
+    "sim-dead-009-ts-unreachable": {
+      "message": [
+        "return / throw / break / continue の後に、実行されないコードがあります",
+        "Code that never runs follows a return, throw, break, or continue"
+      ],
+      "note": [
+        "実行されないコードは消してください。",
+        "Delete the unreachable code."
+      ]
+    },
+    "sim-dead-009-py-unreachable": {
+      "message": [
+        "return / raise / break / continue の後に、実行されないコードがあります",
+        "Code that never runs follows a return, raise, break, or continue"
+      ],
+      "note": [
+        "実行されないコードは消してください。",
+        "Delete the unreachable code."
+      ]
+    },
+    "sim-dead-009-rs-unreachable": {
+      "message": [
+        "return / break / continue / panic! の後に、実行されないコードがあります",
+        "Code that never runs follows a return, break, continue, or panic!"
+      ],
+      "note": [
+        "実行されないコードは消してください。",
+        "Delete the unreachable code."
+      ]
+    },
+    "sim-dead-009-go-unreachable": {
+      "message": [
+        "return / break / continue / panic の後に、実行されないコードがあります",
+        "Code that never runs follows a return, break, continue, or panic"
+      ],
+      "note": [
+        "実行されないコードは消してください。",
+        "Delete the unreachable code."
+      ]
+    },
+    "sim-else-008-ts-else-after-return": {
+      "message": [
+        "return / throw の後に else を書いています",
+        "An else follows a return or throw"
+      ],
+      "note": [
+        "else を外し、その中身を if の後ろに書いてください。入れ子が1段浅くなります。",
+        "Remove the else and put its contents after the if. This makes the nesting one level shallower."
+      ]
+    },
+    "sim-else-008-py-else-after-return": {
+      "message": [
+        "return / raise の後に else を書いています",
+        "An else follows a return or raise"
+      ],
+      "note": [
+        "else を外し、その中身を if の後ろに書いてください。入れ子が1段浅くなります。",
+        "Remove the else and put its contents after the if. This makes the nesting one level shallower."
+      ]
+    },
+    "sim-else-008-rs-else-after-return": {
+      "message": [
+        "return の後に else を書いています",
+        "An else follows a return"
+      ],
+      "note": [
+        "else を外し、その中身を if の後ろに書いてください。入れ子が1段浅くなります。",
+        "Remove the else and put its contents after the if. This makes the nesting one level shallower."
+      ]
+    },
+    "sim-else-008-go-else-after-return": {
+      "message": [
+        "return の後に else を書いています",
+        "An else follows a return"
+      ],
+      "note": [
+        "else を外し、その中身を if の後ろに書いてください。入れ子が1段浅くなります。",
+        "Remove the else and put its contents after the if. This makes the nesting one level shallower."
+      ]
+    },
+    "sim-else-008-java-else-after-return": {
+      "message": [
+        "return / throw の後に else を書いています",
+        "An else follows a return or throw"
+      ],
+      "note": [
+        "else を外し、その中身を if の後ろに書いてください。入れ子が1段浅くなります。",
+        "Remove the else and put its contents after the if. This makes the nesting one level shallower."
+      ]
+    },
+    "sim-fn-001-ts-long-function": {
+      "message": [
+        "関数が60行を超えています",
+        "Function is longer than 60 lines"
+      ],
+      "note": [
+        "1つの関数が1つのことだけをするように、意味のまとまりごとに名前を付けた関数へ分けてください。",
+        "Split it into smaller named functions, each covering one meaningful part, so that each function does only one thing."
+      ]
+    },
+    "sim-fn-001-py-long-function": {
+      "message": [
+        "関数が60行を超えています",
+        "Function is longer than 60 lines"
+      ],
+      "note": [
+        "1つの関数が1つのことだけをするように、意味のまとまりごとに名前を付けた関数へ分けてください。",
+        "Split it into smaller named functions, each covering one meaningful part, so that each function does only one thing."
+      ]
+    },
+    "sim-fn-001-rs-long-function": {
+      "message": [
+        "関数が60行を超えています",
+        "Function is longer than 60 lines"
+      ],
+      "note": [
+        "1つの関数が1つのことだけをするように、意味のまとまりごとに名前を付けた関数へ分けてください。",
+        "Split it into smaller named functions, each covering one meaningful part, so that each function does only one thing."
+      ]
+    },
+    "sim-fn-001-go-long-function": {
+      "message": [
+        "関数が60行を超えています",
+        "Function is longer than 60 lines"
+      ],
+      "note": [
+        "1つの関数が1つのことだけをするように、意味のまとまりごとに名前を付けた関数へ分けてください。",
+        "Split it into smaller named functions, each covering one meaningful part, so that each function does only one thing."
+      ]
+    },
+    "sim-fn-001-java-long-function": {
+      "message": [
+        "メソッドが60行を超えています",
+        "Method is longer than 60 lines"
+      ],
+      "note": [
+        "1つのメソッドが1つのことだけをするように、意味のまとまりごとに名前を付けたメソッドへ分けてください。",
+        "Split it into smaller named methods, each covering one meaningful part, so that each method does only one thing."
+      ]
+    },
+    "sim-magic-005-ts-magic-number": {
+      "message": [
+        "意味の分からない数値（マジックナンバー）が計算・比較・引数に直接書かれています",
+        "An unexplained number (magic number) is written directly in a calculation, comparison, or argument"
+      ],
+      "note": [
+        "const SESSION_TIMEOUT_MS = 30_000 のように、意味が分かる名前の定数にしてください。",
+        "Replace it with a constant whose name explains it, for example: const SESSION_TIMEOUT_MS = 30_000."
+      ]
+    },
+    "sim-magic-005-py-magic-number": {
+      "message": [
+        "意味の分からない数値（マジックナンバー）が計算・比較・引数に直接書かれています",
+        "An unexplained number (magic number) is written directly in a calculation, comparison, or argument"
+      ],
+      "note": [
+        "SESSION_TIMEOUT_SEC = 30 のように、意味が分かる名前の定数にしてください。",
+        "Replace it with a constant whose name explains it, for example: SESSION_TIMEOUT_SEC = 30."
+      ]
+    },
+    "sim-magic-005-rs-magic-number": {
+      "message": [
+        "意味の分からない数値（マジックナンバー）が計算・比較・引数に直接書かれています",
+        "An unexplained number (magic number) is written directly in a calculation, comparison, or argument"
+      ],
+      "note": [
+        "const SESSION_TIMEOUT_SECS: u64 = 30 * 60; のように、意味が分かる名前の定数にしてください。",
+        "Replace it with a constant whose name explains it, for example: const SESSION_TIMEOUT_SECS: u64 = 30 * 60;"
+      ]
+    },
+    "sim-magic-005-go-magic-number": {
+      "message": [
+        "意味の分からない数値（マジックナンバー）が計算・比較・引数に直接書かれています",
+        "An unexplained number (magic number) is written directly in a calculation, comparison, or argument"
+      ],
+      "note": [
+        "const sessionTimeout = 30 * time.Minute のように、意味が分かる名前の定数にしてください。",
+        "Replace it with a constant whose name explains it, for example: const sessionTimeout = 30 * time.Minute"
+      ]
+    },
+    "sim-magic-005-java-magic-number": {
+      "message": [
+        "意味の分からない数値（マジックナンバー）が計算・比較・引数に直接書かれています",
+        "An unexplained number (magic number) is written directly in a calculation, comparison, or argument"
+      ],
+      "note": [
+        "static final long SESSION_TIMEOUT_MS = 30 * 60 * 1000; のように、意味が分かる名前の定数にしてください。",
+        "Replace it with a constant whose name explains it, for example: static final long SESSION_TIMEOUT_MS = 30 * 60 * 1000;"
+      ]
+    },
+    "sim-name-004-ts-vague-name": {
+      "message": [
+        "変数名から中身が分かりません（1文字・tmp・foo・data2 など）",
+        "The variable name does not say what it holds (single letter, tmp, foo, data2, etc.)"
+      ],
+      "note": [
+        "何が入っているかが分かる名前にしてください。ループの添字（i, j, k）や座標（x, y）はそのままで構いません。",
+        "Use a name that says what the variable holds. Loop indexes (i, j, k) and coordinates (x, y) can stay as they are."
+      ]
+    },
+    "sim-name-004-py-vague-name": {
+      "message": [
+        "変数名から中身が分かりません（1文字・tmp・foo・data2 など）",
+        "The variable name does not say what it holds (single letter, tmp, foo, data2, etc.)"
+      ],
+      "note": [
+        "何が入っているかが分かる名前にしてください。ループの添字（i, j, k）や座標（x, y）はそのままで構いません。",
+        "Use a name that says what the variable holds. Loop indexes (i, j, k) and coordinates (x, y) can stay as they are."
+      ]
+    },
+    "sim-name-004-rs-vague-name": {
+      "message": [
+        "変数名から中身が分かりません（1文字・tmp・foo・data2 など）",
+        "The variable name does not say what it holds (single letter, tmp, foo, data2, etc.)"
+      ],
+      "note": [
+        "何が入っているかが分かる名前にしてください。ループの添字（i, j, k）や座標（x, y）はそのままで構いません。",
+        "Use a name that says what the variable holds. Loop indexes (i, j, k) and coordinates (x, y) can stay as they are."
+      ]
+    },
+    "sim-name-004-go-vague-name": {
+      "message": [
+        "変数名から中身が分かりません（tmp・foo・data2 など）",
+        "The variable name does not say what it holds (tmp, foo, data2, etc.)"
+      ],
+      "note": [
+        "何が入っているかが分かる名前にしてください（Go の慣習どおり、狭い範囲で使う1文字の名前はそのままで構いません）。",
+        "Use a name that says what the variable holds. Single-letter names used in a narrow scope are fine, following Go convention."
+      ]
+    },
+    "sim-name-004-java-vague-name": {
+      "message": [
+        "変数名から中身が分かりません（1文字・tmp・foo・data2 など）",
+        "The variable name does not say what it holds (single letter, tmp, foo, data2, etc.)"
+      ],
+      "note": [
+        "何が入っているかが分かる名前にしてください。ループの添字（i, j, k）や座標（x, y）はそのままで構いません。",
+        "Use a name that says what the variable holds. Loop indexes (i, j, k) and coordinates (x, y) can stay as they are."
+      ]
+    },
+    "sim-neg-007-ts-negative-name": {
+      "message": [
+        "真偽値の名前が否定形（isNot... / hasNo...）です",
+        "A boolean name is in negative form (isNot..., hasNo...)"
+      ],
+      "note": [
+        "isEnabled のような肯定形の名前にしてください。否定形だと !isNotReady のような二重否定が生まれます。",
+        "Use a positive name such as isEnabled. A negative name leads to double negatives like !isNotReady."
+      ]
+    },
+    "sim-neg-007-py-negative-name": {
+      "message": [
+        "真偽値の名前が否定形（is_not_... / has_no_...）です",
+        "A boolean name is in negative form (is_not_..., has_no_...)"
+      ],
+      "note": [
+        "is_enabled のような肯定形の名前にしてください。否定形だと not is_not_ready のような二重否定が生まれます。",
+        "Use a positive name such as is_enabled. A negative name leads to double negatives like not is_not_ready."
+      ]
+    },
+    "sim-neg-007-rs-negative-name": {
+      "message": [
+        "真偽値の名前が否定形（is_not_... / has_no_...）です",
+        "A boolean name is in negative form (is_not_..., has_no_...)"
+      ],
+      "note": [
+        "is_enabled のような肯定形の名前にしてください。否定形だと !is_not_ready のような二重否定が生まれます。",
+        "Use a positive name such as is_enabled. A negative name leads to double negatives like !is_not_ready."
+      ]
+    },
+    "sim-neg-007-go-negative-name": {
+      "message": [
+        "真偽値の名前が否定形（isNot... / hasNo...）です",
+        "A boolean name is in negative form (isNot..., hasNo...)"
+      ],
+      "note": [
+        "isEnabled のような肯定形の名前にしてください。否定形だと !isNotReady のような二重否定が生まれます。",
+        "Use a positive name such as isEnabled. A negative name leads to double negatives like !isNotReady."
+      ]
+    },
+    "sim-neg-007-java-negative-name": {
+      "message": [
+        "真偽値の名前が否定形（isNot... / hasNo...）です",
+        "A boolean name is in negative form (isNot..., hasNo...)"
+      ],
+      "note": [
+        "isEnabled のような肯定形の名前にしてください。否定形だと !isNotReady のような二重否定が生まれます。",
+        "Use a positive name such as isEnabled. A negative name leads to double negatives like !isNotReady."
+      ]
+    },
+    "sim-nest-002-ts-deep-nesting": {
+      "message": [
+        "制御構文（if / for / while / switch）の入れ子が4段以上あります",
+        "Control-flow statements (if / for / while / switch) are nested four or more levels deep"
+      ],
+      "note": [
+        "条件を満たさない場合を先に return / continue で抜ける（早期リターン）か、内側を関数に分けてください。",
+        "Exit early with return or continue when a condition is not met, or move the inner part into a function."
+      ]
+    },
+    "sim-nest-002-py-deep-nesting": {
+      "message": [
+        "制御構文（if / for / while）の入れ子が4段以上あります",
+        "Control-flow statements (if / for / while) are nested four or more levels deep"
+      ],
+      "note": [
+        "条件を満たさない場合を先に return / continue で抜ける（早期リターン）か、内側を関数に分けてください。",
+        "Exit early with return or continue when a condition is not met, or move the inner part into a function."
+      ]
+    },
+    "sim-nest-002-rs-deep-nesting": {
+      "message": [
+        "制御構文（if / for / while / loop / match）の入れ子が4段以上あります",
+        "Control-flow expressions (if / for / while / loop / match) are nested four or more levels deep"
+      ],
+      "note": [
+        "条件を満たさない場合を先に return / continue で抜ける（早期リターン）か、内側を関数に分けてください。",
+        "Exit early with return or continue when a condition is not met, or move the inner part into a function."
+      ]
+    },
+    "sim-nest-002-go-deep-nesting": {
+      "message": [
+        "制御構文（if / for / switch / select）の入れ子が4段以上あります",
+        "Control-flow statements (if / for / switch / select) are nested four or more levels deep"
+      ],
+      "note": [
+        "条件を満たさない場合を先に return / continue で抜ける（早期リターン）か、内側を関数に分けてください。",
+        "Exit early with return or continue when a condition is not met, or move the inner part into a function."
+      ]
+    },
+    "sim-nest-002-java-deep-nesting": {
+      "message": [
+        "制御構文（if / for / while / switch）の入れ子が4段以上あります",
+        "Control-flow statements (if / for / while / switch) are nested four or more levels deep"
+      ],
+      "note": [
+        "条件を満たさない場合を先に return / continue で抜ける（早期リターン）か、内側をメソッドに分けてください。",
+        "Exit early with return or continue when a condition is not met, or move the inner part into a method."
+      ]
+    },
+    "sim-param-003-ts-many-params": {
+      "message": [
+        "引数が5個以上あります",
+        "The function has five or more parameters"
+      ],
+      "note": [
+        "関係する引数を1つのオブジェクトにまとめ、名前付きで渡せるようにしてください。",
+        "Group the related parameters into one object and let callers pass them by name."
+      ]
+    },
+    "sim-param-003-py-many-params": {
+      "message": [
+        "引数が5個以上あります（self / cls を除く）",
+        "The function has five or more parameters (not counting self / cls)"
+      ],
+      "note": [
+        "関係する引数を dataclass などにまとめるか、キーワード専用引数（*, の後ろ）にしてください。",
+        "Group the related parameters into a dataclass or similar, or make them keyword-only (after *,)."
+      ]
+    },
+    "sim-param-003-rs-many-params": {
+      "message": [
+        "引数が5個以上あります（self を除く）",
+        "The function has five or more parameters (not counting self)"
+      ],
+      "note": [
+        "関係する引数を1つの構造体にまとめてください。",
+        "Group the related parameters into one struct."
+      ]
+    },
+    "sim-param-003-go-many-params": {
+      "message": [
+        "引数が5個以上あります",
+        "The function has five or more parameters"
+      ],
+      "note": [
+        "関係する引数を1つの構造体にまとめてください。",
+        "Group the related parameters into one struct."
+      ]
+    },
+    "sim-param-003-java-many-params": {
+      "message": [
+        "引数が5個以上あります",
+        "The method has five or more parameters"
+      ],
+      "note": [
+        "関係する引数を1つのクラス（record など）にまとめてください。",
+        "Group the related parameters into one class, such as a record."
+      ]
+    },
+    "sim-scope-015-ts-var": {
+      "message": [
+        "var で変数を宣言しています",
+        "A variable is declared with var"
+      ],
+      "note": [
+        "再代入しないなら const、するなら let を使ってください。var は有効範囲が関数全体に広がります。",
+        "Use const if it is not reassigned, or let if it is. var extends the variable's scope to the whole function."
+      ]
+    },
+    "sim-scope-015-py-shadow-builtin": {
+      "message": [
+        "組み込みの名前（list / id / type など）を変数名に使っています",
+        "A built-in name (list / id / type, etc.) is used as a variable name"
+      ],
+      "note": [
+        "組み込み関数が隠れ、読む人も混乱します。items / user_id のように中身が分かる名前にしてください。",
+        "This hides the built-in function and confuses readers. Use a descriptive name such as items or user_id."
+      ]
+    },
+    "sim-scope-015-go-shadow-builtin": {
+      "message": [
+        "組み込みの名前（len / new / string / error など）を変数名に使っています",
+        "A built-in name (len / new / string / error, etc.) is used as a variable name"
+      ],
+      "note": [
+        "組み込みの関数や型が隠れ、読む人も混乱します。length / count のように中身が分かる名前にしてください。",
+        "This hides the built-in function or type and confuses readers. Use a descriptive name such as length or count."
+      ]
+    },
+    "sim-std-014-ts-index-loop": {
+      "message": [
+        "添字で配列を回すループです",
+        "The loop walks an array by index"
+      ],
+      "note": [
+        "for...of か、map / filter / reduce を使ってください。添字が必要なら arr.entries() を使えます。",
+        "Use for...of, or map / filter / reduce. If you need the index, use arr.entries()."
+      ]
+    },
+    "sim-std-014-ts-bool-compare": {
+      "message": [
+        "真偽値を true / false と比べています",
+        "A boolean is compared with true / false"
+      ],
+      "note": [
+        "if (isReady) や if (!isReady) のように、そのまま使ってください。",
+        "Use the value directly, for example: if (isReady) or if (!isReady)."
+      ]
+    },
+    "sim-std-014-py-range-len": {
+      "message": [
+        "range(len(x)) で添字を回しています",
+        "The loop walks the items with range(len(x))"
+      ],
+      "note": [
+        "for item in x か、添字も必要なら for i, item in enumerate(x) を使ってください。",
+        "Use for item in x, or for i, item in enumerate(x) if you need the index."
+      ]
+    },
+    "sim-std-014-py-none-bool-compare": {
+      "message": [
+        "None / True / False を == / != で比べています",
+        "None / True / False is compared with == / !="
+      ],
+      "note": [
+        "None は is None / is not None で、真偽値はそのまま（if flag:）で判定してください。",
+        "Check None with is None / is not None, and use booleans directly, for example: if flag:."
+      ]
+    },
+    "sim-std-014-rs-index-loop": {
+      "message": [
+        "添字で配列を回すループです",
+        "The loop walks an array by index"
+      ],
+      "note": [
+        "for item in &items か、添字も必要なら items.iter().enumerate() を使ってください。",
+        "Use for item in &items, or items.iter().enumerate() if you need the index."
+      ]
+    },
+    "sim-std-014-rs-bool-compare": {
+      "message": [
+        "真偽値を true / false と比べています",
+        "A boolean is compared with true / false"
+      ],
+      "note": [
+        "if is_ready や if !is_ready のように、そのまま使ってください。",
+        "Use the value directly, for example: if is_ready or if !is_ready."
+      ]
+    },
+    "sim-std-014-go-index-loop": {
+      "message": [
+        "添字でスライスを回すループです",
+        "The loop walks a slice by index"
+      ],
+      "note": [
+        "for _, item := range items か、添字も必要なら for i, item := range items を使ってください。",
+        "Use for _, item := range items, or for i, item := range items if you need the index."
+      ]
+    },
+    "sim-std-014-go-bool-compare": {
+      "message": [
+        "真偽値を true / false と比べています",
+        "A boolean is compared with true / false"
+      ],
+      "note": [
+        "if isReady や if !isReady のように、そのまま使ってください。",
+        "Use the value directly, for example: if isReady or if !isReady."
+      ]
+    },
+    "sim-std-014-java-index-loop": {
+      "message": [
+        "添字でリスト・配列を回すループです",
+        "The loop walks a list or array by index"
+      ],
+      "note": [
+        "拡張 for 文（for (Item item : items)）か、Stream の map / filter を使ってください。",
+        "Use an enhanced for statement (for (Item item : items)), or the Stream map / filter methods."
+      ]
+    },
+    "sim-std-014-java-bool-compare": {
+      "message": [
+        "真偽値を true / false と比べています",
+        "A boolean is compared with true / false"
+      ],
+      "note": [
+        "if (isReady) や if (!isReady) のように、そのまま使ってください。",
+        "Use the value directly, for example: if (isReady) or if (!isReady)."
+      ]
+    }
+  }
+}

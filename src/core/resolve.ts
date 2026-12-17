@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
+import { t } from "./i18n.ts";
 import { hashPackDir, loadPack, type Pack, type Principle, type Severity } from "./packs.ts";
 import { readProfile, type Profile } from "./profile.ts";
 import { writeFileAtomic, type Language, type ProjectPaths } from "./paths.ts";
@@ -101,11 +102,11 @@ function loadSelectedPacks(paths: ProjectPaths, profile: Profile): { pack: Pack;
   const selected = [{ pack: profile.primary, weight: 1 }, ...profile.secondary];
   const seen = new Set<string>();
   return selected.map(({ pack: id, weight }) => {
-    if (seen.has(id)) throw new Error(`パック ${id} が重複して選ばれています`);
+    if (seen.has(id)) throw new Error(t("resolve.err.dupPack", { id }));
     seen.add(id);
     const dir = path.join(paths.packsDir, id);
     if (!fs.existsSync(path.join(dir, "pack.yaml"))) {
-      throw new Error(`パック ${id} がプロジェクトにありません。torus style set で選び直してください`);
+      throw new Error(t("resolve.err.noPack", { id }));
     }
     return { pack: loadPack(dir), weight };
   });
@@ -202,7 +203,7 @@ export function compile(paths: ProjectPaths): Compiled {
 
   selected.forEach(({ pack, weight }, packIdx) => {
     pack.principles.forEach((p, idx) => {
-      if (seen.has(p.id)) throw new Error(`原則 ${p.id} が ${seen.get(p.id)} と ${pack.id} の両方にあります`);
+      if (seen.has(p.id)) throw new Error(t("resolve.err.dupPrinciple", { id: p.id, a: seen.get(p.id), b: pack.id }));
       seen.set(p.id, pack.id);
       if (profile.phase === "prototype" && p.level === "advisory") {
         skipped.push({ id: p.id, reason: "prototype 段階のため（advisory）" });

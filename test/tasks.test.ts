@@ -3,6 +3,9 @@ import { test } from "node:test";
 import { classifyPrompt, renderTaskContext, riskyPrinciples } from "../src/core/tasks.ts";
 import { setupProject } from "./helpers.ts";
 
+// This legacy suite asserts the original Japanese wording.
+process.env.TORUS_LANG = "ja";
+
 test("依頼の種類を判定する", () => {
   assert.deepEqual(classifyPrompt("ログインでエラーになるバグを直して"), ["bugfix"]);
   assert.deepEqual(classifyPrompt("この関数をリファクタして読みやすくしたい"), ["refactor"]);

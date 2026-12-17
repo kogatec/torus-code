@@ -5,6 +5,9 @@ import { test } from "node:test";
 import { looksLikeCodeProject, takeFirstRunOffer } from "../src/core/firstrun.ts";
 import { git, tmpDir, write } from "./helpers.ts";
 
+// This legacy suite asserts the original Japanese wording.
+process.env.TORUS_LANG = "ja";
+
 test("looksLikeCodeProject：git リポジトリ、プロジェクトのファイル、浅い場所の TS / Python があればコードのフォルダ", () => {
   const home = tmpDir();
   assert.equal(looksLikeCodeProject(tmpDir(), home), false, "空のフォルダ");

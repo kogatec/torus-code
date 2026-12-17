@@ -16,6 +16,9 @@ import {
 } from "../src/core/render.ts";
 import { setupProject, SQL_VIOLATION, write } from "./helpers.ts";
 
+// This legacy suite asserts the original Japanese wording.
+process.env.TORUS_LANG = "ja";
+
 test("levelLabel", () => {
   assert.deepEqual([levelLabel("mandatory"), levelLabel("default"), levelLabel("advisory")], ["必須", "既定", "推奨"]);
 });
@@ -144,7 +147,7 @@ test("renderCheckReport：一覧と集計、指摘なし、注意", () => {
   assert.match(text, /^必須の違反 1 ／ error 1 ／ warning \d+ ／ info \d+ ／ 例外 0 ／ 理由のない例外 0$/m);
   assert.equal(
     renderCheckReport({ findings: [], waived: [], invalidAllows: [], filesScanned: 3, errors: ["問題があります"] }),
-    "指摘はありません（3 ファイル）\n注意：問題があります",
+    "検査を最後まで実行できなかったため、指摘がないとは言えません\n注意：問題があります",
   );
 });
 

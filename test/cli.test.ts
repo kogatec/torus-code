@@ -307,7 +307,7 @@ test("help・引数なし・不明なコマンド・不明なオプション", (
 });
 
 test("bin/torus：直接でも、シンボリックリンク経由でも動く", () => {
-  const direct = spawnSync(BIN, ["help"], { encoding: "utf8" });
+  const direct = spawnSync(BIN, ["--lang", "ja", "help"], { encoding: "utf8" });
   assert.equal(direct.status, 0, direct.stderr);
   assert.ok(direct.stdout.includes("使い方：torus"));
   const dir = tmpDir();
