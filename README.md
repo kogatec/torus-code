@@ -126,6 +126,10 @@ node eval/run.ts --tasks ts-user-search --reps 1 # actually run claude (in a log
 
 Results are written to `eval/results/<timestamp>/summary.md`. The success criteria are: the violation score is halved or better, the functional pass rate does not drop, and the cost increase stays within 20%.
 
+## Repository Intelligence preview
+
+This branch includes an optional, read-only [naming observations preview](docs/repository-naming-preview.md) for committed TypeScript and JavaScript. It shows counts and source locations without creating rules or sending data to a model. The preview does not change the normal installation or checks.
+
 ## Development
 
 ```bash
